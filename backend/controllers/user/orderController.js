@@ -8,10 +8,7 @@ const { sendOrderConfirmationEmail } = require('../../utils/email');
 const createOrder = async (req, res) => {
     try {
         const { products, shippingAddress, paymentStatus } = req.body;
-
-        // Calculate total amount and verify products
-        let totalAmount = 0;
-        const orderProducts = [];
+        const { calculateGst } = require('../../utils/gstCalculator');
 
         // First validate stock for all products
         try {
@@ -23,7 +20,11 @@ const createOrder = async (req, res) => {
             });
         }
 
-        // Calculate total and prepare order products
+        // Fetch product documents and verify prices
+        const verifiedItems = [];
+        const orderProducts = [];
+        const storesSet = new Set();
+
         for (const item of products) {
             const product = await Product.findById(item.product);
             if (!product) {
@@ -33,21 +34,44 @@ const createOrder = async (req, res) => {
                 });
             }
 
-            const itemPrice = product.new_price;
-            totalAmount += itemPrice * item.quantity;
+            const itemPrice = Number(product.new_price || product.price || 0);
+            if (product.store) storesSet.add(product.store.trim().toLowerCase());
 
             orderProducts.push({
                 product: item.product,
-                quantity: item.quantity,
-                price: itemPrice
+                name: product.name,
+                quantity: Number(item.quantity),
+                price: itemPrice,
+                store: product.store || 'entrepreneur 1'
+            });
+
+            verifiedItems.push({
+                product: product._id,
+                name: product.name,
+                unitPrice: itemPrice,
+                quantity: Number(item.quantity),
+                gstRate: product.gstRate,
+                hsnCode: product.hsnCode,
+                isTaxInclusive: product.isTaxInclusive,
+                store: product.store
             });
         }
+
+        const shippingState = shippingAddress?.state || 'Tamil Nadu';
+        const gstSummary = calculateGst({
+            items: verifiedItems,
+            shippingState,
+            shippingFee: req.body.shippingFee !== undefined ? req.body.shippingFee : 0,
+            platformFee: req.body.platformFee !== undefined ? req.body.platformFee : 0,
+            discount: req.body.discount !== undefined ? req.body.discount : 0
+        });
 
         // Generate a unique order number
         const orderNumber = 'ORD' + Date.now().toString().slice(-8);
 
         const { getOrderCustomerEmail } = require('../../utils/orderHelper');
         const customerEmail = req.user?.email || (await User.findById(req.user._id))?.email;
+        const primaryStore = storesSet.size > 0 ? Array.from(storesSet)[0] : 'entrepreneur 1';
 
         const order = new Order({
             orderNumber,
@@ -55,14 +79,35 @@ const createOrder = async (req, res) => {
             userid: req.user._id,
             customerEmail: customerEmail,
             products: orderProducts,
-            totalAmount,
+            store: primaryStore,
+            stores: Array.from(storesSet),
+            subtotal: gstSummary.subtotal,
+            taxableAmount: gstSummary.taxableAmount,
+            gstRate: gstSummary.items[0]?.gstRate || 5,
+            totalGst: gstSummary.totalGst,
+            cgst: gstSummary.cgst,
+            sgst: gstSummary.sgst,
+            igst: gstSummary.igst,
+            cgstRateLabel: gstSummary.cgstRateLabel,
+            sgstRateLabel: gstSummary.sgstRateLabel,
+            igstRateLabel: gstSummary.igstRateLabel,
+            isInterState: gstSummary.isInterState,
+            placeOfSupply: gstSummary.placeOfSupply,
+            sellerState: gstSummary.sellerState,
+            sellerGstin: gstSummary.sellerGstin,
+            shippingFee: gstSummary.shippingFee,
+            platformFee: gstSummary.platformFee,
+            discount: gstSummary.discount,
+            taxBreakdown: gstSummary.taxBreakdown,
+            totalAmount: gstSummary.grandTotal,
+            totalPrice: gstSummary.grandTotal,
             shippingAddress,
             orderStatus: 'Processing',
             paymentStatus: paymentStatus || 'Unpaid',
             orderDate: new Date()
         });
 
-        // Save the order first
+        // Save the order
         await order.save();
 
         // If Cash on Delivery, create a payment record in the ledger
@@ -73,7 +118,7 @@ const createOrder = async (req, res) => {
                 order: order._id,
                 orderNumber: order.orderNumber,
                 transactionId: 'COD-' + order.orderNumber,
-                amount: totalAmount,
+                amount: gstSummary.grandTotal,
                 status: 'authorized',
                 paymentMethod: 'COD'
             });
@@ -118,7 +163,10 @@ const createOrder = async (req, res) => {
 // Get user's orders
 const getUserOrders = async (req, res) => {
     try {
-        const orders = await Order.find({ user: req.user._id })
+        const userId = req.user._id;
+        const orders = await Order.find({
+            $or: [{ user: userId }, { userid: userId }]
+        })
             .populate('products.product')
             .sort({ createdAt: -1 });
 
@@ -145,20 +193,21 @@ const getUserOrders = async (req, res) => {
     }
 };
 
-// Get single order details
+// Get single order details - IDOR Protected
 const getOrderDetails = async (req, res) => {
     try {
+        const userId = req.user._id;
         const order = await Order.findOne({
             _id: req.params.orderId,
-            user: req.user._id
+            $or: [{ user: userId }, { userid: userId }]
         })
         .populate('user', 'name email')
-        .populate('products.product', 'name price new_price store image_url images');
+        .populate('products.product', 'name price new_price store image_url images hsnCode gstRate');
 
         if (!order) {
             return res.status(404).json({
                 success: false,
-                message: 'Order not found'
+                message: 'Order not found or access denied'
             });
         }
 
@@ -181,18 +230,19 @@ const getOrderDetails = async (req, res) => {
     }
 };
 
-// Track order status
+// Track order status - IDOR Protected
 const trackOrder = async (req, res) => {
     try {
+        const userId = req.user._id;
         const order = await Order.findOne({
             _id: req.params.orderId,
-            user: req.user._id
-        }).select('orderStatus orderDate deliveryDate shippingAddress orderNumber paymentStatus cancelReason');
+            $or: [{ user: userId }, { userid: userId }]
+        }).select('orderStatus orderDate deliveryDate shippingAddress orderNumber paymentStatus cancelReason totalAmount totalPrice taxableAmount totalGst cgst sgst igst isInterState');
 
         if (!order) {
             return res.status(404).json({
                 success: false,
-                message: 'Order not found'
+                message: 'Order not found or access denied'
             });
         }
 
@@ -218,13 +268,31 @@ const trackOrder = async (req, res) => {
     }
 };
 
-// Cancel order
+// Cancel order - IDOR Protected
 const cancelOrder = async (req, res) => {
     try {
-        const order = await orderService.cancelOrder(req.params.orderId, req.body.reason);
+        const userId = req.user._id;
+        const order = await Order.findById(req.params.orderId);
+        if (!order) {
+            return res.status(404).json({
+                success: false,
+                message: 'Order not found'
+            });
+        }
+
+        // IDOR Check: Ensure requesting user owns this order
+        const orderUserId = (order.user || order.userid)?.toString();
+        if (orderUserId && orderUserId !== userId.toString()) {
+            return res.status(403).json({
+                success: false,
+                message: 'Forbidden: You cannot cancel an order belonging to another customer'
+            });
+        }
+
+        const updatedOrder = await orderService.cancelOrder(req.params.orderId, req.body.reason);
         res.status(200).json({
             success: true,
-            data: order
+            data: updatedOrder
         });
     } catch (error) {
         res.status(400).json({

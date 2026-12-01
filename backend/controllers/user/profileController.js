@@ -50,6 +50,25 @@ const updateProfile = async (req, res) => {
             });
         }
 
+        if (name !== undefined) {
+            if (!name || name.trim().length < 2) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Full name must contain at least 2 characters.'
+                });
+            }
+        }
+
+        if (phoneNumber !== undefined) {
+            const cleanPhone = phoneNumber.replace(/[\s-]/g, '');
+            if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please provide a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.'
+                });
+            }
+        }
+
         // Find user by email
         const user = await User.findOne({ email: req.user.email });
         
@@ -62,8 +81,8 @@ const updateProfile = async (req, res) => {
         }
 
         // Update fields if provided
-        if (name) user.name = name;
-        if (phoneNumber) user.phoneNumber = phoneNumber;
+        if (name) user.name = name.trim();
+        if (phoneNumber) user.phoneNumber = phoneNumber.replace(/[\s-]/g, '');
         if (profilePicture !== undefined) user.profilePicture = profilePicture;
 
         // Set profile as completed if both fields are filled

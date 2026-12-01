@@ -9,6 +9,35 @@ const createReview = async (req, res, next) => {
         const { productId, rating, title, comment } = req.body;
         const userId = req.user._id;
 
+        if (!productId) {
+            return res.status(400).json({
+                success: false,
+                message: 'Product identifier is required to post a review.'
+            });
+        }
+
+        const numericRating = Number(rating);
+        if (!numericRating || isNaN(numericRating) || numericRating < 1 || numericRating > 5) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide a valid star rating between 1 and 5.'
+            });
+        }
+
+        if (!title || !title.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide a review headline or title.'
+            });
+        }
+
+        if (!comment || !comment.trim() || comment.trim().length < 5) {
+            return res.status(400).json({
+                success: false,
+                message: 'Please provide a detailed review comment (at least 5 characters).'
+            });
+        }
+
         // Check if user has already reviewed this product
         const existingReview = await Review.findOne({ user: userId, product: productId });
         if (existingReview) {

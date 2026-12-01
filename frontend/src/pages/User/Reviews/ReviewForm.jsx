@@ -58,12 +58,27 @@ const ReviewForm = ({ productId, existingReview = null, onSuccess }) => {
         e.preventDefault();
         
         if (!hasPurchased) {
-            toast.error('You must purchase this product and have it delivered before reviewing it');
+            toast.error('You can only review products that have been successfully delivered to you.');
             return;
         }
 
         if (formData.rating === 0) {
-            toast.error('Please select a rating');
+            toast.error('Please select a rating between 1 and 5 stars.');
+            return;
+        }
+
+        if (!formData.title || !formData.title.trim()) {
+            toast.error('Please enter a headline or title for your review.');
+            return;
+        }
+
+        if (!formData.comment || !formData.comment.trim()) {
+            toast.error('Please write your review feedback.');
+            return;
+        }
+
+        if (formData.comment.trim().length < 10) {
+            toast.error('Review feedback must be at least 10 characters long to provide helpful details.');
             return;
         }
 

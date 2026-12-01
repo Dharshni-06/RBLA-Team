@@ -161,10 +161,38 @@ const EditProduct = ({ product, onBack }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         
-        // Validate form data
-        if (!formData.name || !formData.description || !formData.category || 
-            !formData.store || !formData.new_price || !formData.stock) {
-            setError('Please fill in all required fields');
+        // Specific field-by-field validations
+        if (!formData.name || !formData.name.trim()) {
+            setError('Please enter a descriptive product name');
+            return;
+        }
+        if (!formData.category) {
+            setError('Please select a product category');
+            return;
+        }
+        if (!formData.store) {
+            setError('Please select a store to assign this product (entrepreneur 1, entrepreneur 2, or entrepreneur 3)');
+            return;
+        }
+        if (!formData.description || !formData.description.trim()) {
+            setError('Please enter a product description');
+            return;
+        }
+        const newPrice = parseFloat(formData.new_price);
+        if (isNaN(newPrice) || newPrice <= 0) {
+            setError('Please enter a valid selling price greater than ₹0');
+            return;
+        }
+        if (formData.old_price) {
+            const oldPrice = parseFloat(formData.old_price);
+            if (isNaN(oldPrice) || oldPrice < newPrice) {
+                setError('Original / MRP price must be greater than or equal to selling price');
+                return;
+            }
+        }
+        const stockQty = parseInt(formData.stock, 10);
+        if (isNaN(stockQty) || stockQty < 0) {
+            setError('Please enter a valid non-negative stock quantity (0 or greater)');
             return;
         }
 

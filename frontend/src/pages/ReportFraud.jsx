@@ -33,13 +33,19 @@ const ReportFraud = () => {
   const validateForm = () => {
     const tempErrors = {};
     if (!formData.email.trim()) {
-      tempErrors.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      tempErrors.email = 'Please enter a valid email address';
+      tempErrors.email = 'Email address is required so our compliance team can contact you';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email.trim())) {
+      tempErrors.email = 'Please enter a valid email address (e.g. name@example.com)';
+    }
+
+    if (formData.phone.trim() && !/^\+?[0-9]{10,12}$/.test(formData.phone.replace(/[\s-]/g, ''))) {
+      tempErrors.phone = 'Please enter a valid 10 to 12 digit phone number';
     }
 
     if (!formData.details.trim()) {
-      tempErrors.details = 'Please provide details about the suspicious activity';
+      tempErrors.details = 'Please provide details describing the counterfeit product or suspicious activity';
+    } else if (formData.details.trim().length < 15) {
+      tempErrors.details = 'Please provide at least 15 characters describing the suspicious activity';
     }
 
     setErrors(tempErrors);
@@ -61,7 +67,8 @@ const ReportFraud = () => {
       });
       setErrors({});
     } else {
-      toast.error('Please fill in the required fields before submitting.');
+      const firstError = Object.values(errors)[0] || 'Please complete all required fields on the fraud report.';
+      toast.error(firstError);
     }
   };
 

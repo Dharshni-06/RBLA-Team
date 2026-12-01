@@ -13,11 +13,20 @@ const SuperadminLogin = ({ onLogin }) => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!username || !username.trim()) {
+      setError('Please enter your superadmin username');
+      return;
+    }
+    if (!password) {
+      setError('Please enter your superadmin password');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
 
     try {
-      const response = await loginSuperadmin({ username, password });
+      const response = await loginSuperadmin({ username: username.trim(), password });
 
       if (response.token) {
         // Store the token

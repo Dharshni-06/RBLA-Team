@@ -1,12 +1,22 @@
 // Architect: SP
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../Context/UserContext';
-import { createRazorpayOrder, verifyRazorpayPayment, finalizeCheckout } from '../services/razorpayService';
-import { X, ShieldCheck, Lock, AlertCircle } from 'lucide-react';
+import { createRazorpayOrder, verifyRazorpayPayment, finalizeCheckout, calculateOrderSummary } from '../services/razorpayService';
+import { X, ShieldCheck, Lock, AlertCircle, RefreshCw } from 'lucide-react';
 import PolicyModal from './PolicyModal/PolicyModal';
 import './CheckoutModal.css';
+
+const INDIAN_STATES = [
+    'Tamil Nadu', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 
+    'Chhattisgarh', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 
+    'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 
+    'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 
+    'Rajasthan', 'Sikkim', 'Telangana', 'Tripura', 'Uttar Pradesh', 
+    'Uttarakhand', 'West Bengal', 'Delhi', 'Puducherry', 'Jammu and Kashmir', 
+    'Ladakh', 'Chandigarh'
+];
 
 const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
     const navigate = useNavigate();
@@ -22,11 +32,6 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         setPolicyTab(tab);
         setPolicyModalOpen(true);
     };
-    
-    // Delivery fee: Free Shipping on Orders Above ₹1199
-    const deliveryFee = subtotal > 1199 ? 0 : 75;
-    const platformFee = 19;
-    const finalTotal = subtotal + deliveryFee + platformFee;
 
     // Address state
     const [shippingAddress, setShippingAddress] = useState({
@@ -34,6 +39,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         phone: '',
         address: '',
         city: '',
+        state: 'Tamil Nadu',
         postalCode: '',
         country: 'India'
     });
@@ -43,6 +49,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         phone: '',
         address: '',
         city: '',
+        state: 'Tamil Nadu',
         postalCode: '',
         country: 'India'
     });
@@ -52,6 +59,10 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
     const [upiId, setUpiId] = useState('');
     const [isTermsAccepted, setIsTermsAccepted] = useState(false);
     
+    // GST & Pricing Summary from Backend
+    const [summary, setSummary] = useState(null);
+    const [isCalculating, setIsCalculating] = useState(false);
+
     // UI Feedback state
     const [error, setError] = useState('');
     const [processing, setProcessing] = useState(false);
@@ -73,6 +84,66 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         }
     }, [user]);
 
+    // Fetch authoritative server-side GST breakdown
+    const fetchSummary = useCallback(async () => {
+        if (!cart || cart.length === 0) return;
+        setIsCalculating(true);
+        try {
+            const items = cart.map(item => ({
+                product: item.productId || item.product || item._id,
+                name: item.productDetails?.name || item.name || 'Product',
+                unitPrice: Number(item.price || item.productDetails?.new_price || 0),
+                quantity: Number(item.quantity || 1),
+                gstRate: item.productDetails?.gstRate,
+                hsnCode: item.productDetails?.hsnCode,
+                isTaxInclusive: item.productDetails?.isTaxInclusive,
+                store: item.productDetails?.store || item.store
+            }));
+
+            const deliveryFee = subtotal > 1199 ? 0 : 75;
+            const res = await calculateOrderSummary({
+                items,
+                shippingState: shippingAddress.state || 'Tamil Nadu',
+                shippingFee: deliveryFee,
+                platformFee: 19,
+                discount: 0
+            });
+
+            const responseData = res.summary || res.data;
+            if (res.success && responseData) {
+                setSummary(responseData);
+            }
+        } catch (err) {
+            console.warn('Failed to fetch server summary, using local estimation:', err);
+            // Local fallback estimation
+            const deliveryFee = subtotal > 1199 ? 0 : 75;
+            const isInterState = shippingAddress.state.trim().toLowerCase() !== 'tamil nadu';
+            const approxGst = Number((subtotal * 0.05).toFixed(2));
+            setSummary({
+                subtotal: subtotal,
+                taxableAmount: subtotal,
+                totalGst: approxGst,
+                cgst: isInterState ? 0 : Number((approxGst / 2).toFixed(2)),
+                sgst: isInterState ? 0 : Number((approxGst / 2).toFixed(2)),
+                igst: isInterState ? approxGst : 0,
+                shippingFee: deliveryFee,
+                platformFee: 19,
+                grandTotal: Number((subtotal + approxGst + deliveryFee + 19).toFixed(2)),
+                isInterState,
+                cgstRateLabel: '2.5%',
+                sgstRateLabel: '2.5%',
+                igstRateLabel: '5%',
+                gstRateLabel: '5%'
+            });
+        } finally {
+            setIsCalculating(false);
+        }
+    }, [cart, subtotal, shippingAddress.state]);
+
+    useEffect(() => {
+        fetchSummary();
+    }, [fetchSummary]);
+
     // Load Razorpay Script dynamically
     useEffect(() => {
         const loadScript = () => {
@@ -91,73 +162,99 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         loadScript();
     }, []);
 
-    // Form Validations
-    const validateAddress = (addr) => {
-        return (
-            addr.name.trim() !== '' &&
-            addr.phone.trim() !== '' &&
-            addr.address.trim() !== '' &&
-            addr.city.trim() !== '' &&
-            addr.postalCode.trim() !== '' &&
-            addr.country.trim() !== ''
-        );
+    // Granular Address Validation with Specific, Descriptive Error Messages
+    const validateAddressFieldByField = (addr, type = 'Shipping') => {
+        if (!addr.name || !addr.name.trim()) {
+            return `Please enter the ${type.toLowerCase()} recipient's full name.`;
+        }
+        if (addr.name.trim().length < 2) {
+            return `${type} recipient name must contain at least 2 characters.`;
+        }
+        if (!addr.phone || !addr.phone.trim()) {
+            return `Please enter a 10-digit mobile number for ${type.toLowerCase()} delivery.`;
+        }
+        const cleanPhone = addr.phone.replace(/[\s-]/g, '');
+        if (!/^\d{10}$/.test(cleanPhone)) {
+            return `Please enter a valid 10-digit mobile number for ${type.toLowerCase()} delivery.`;
+        }
+        if (!/^[6-9]/.test(cleanPhone)) {
+            return `${type} mobile number must start with 6, 7, 8, or 9.`;
+        }
+        if (!addr.address || !addr.address.trim()) {
+            return `Please enter the street address / house details for ${type.toLowerCase()}.`;
+        }
+        if (addr.address.trim().length < 5) {
+            return `Please provide a more complete street address for ${type.toLowerCase()} (at least 5 characters).`;
+        }
+        if (!addr.city || !addr.city.trim()) {
+            return `Please enter the city or town for ${type.toLowerCase()}.`;
+        }
+        if (!addr.state || !addr.state.trim()) {
+            return `Please select the destination State for ${type.toLowerCase()} (required for accurate GST calculation).`;
+        }
+        if (!addr.postalCode || !addr.postalCode.trim()) {
+            return `Please enter the 6-digit postal PIN code for ${type.toLowerCase()}.`;
+        }
+        if (!/^\d{6}$/.test(addr.postalCode.trim())) {
+            return `Postal code for ${type.toLowerCase()} must be a valid 6-digit PIN code (e.g. 600001).`;
+        }
+        if (!addr.country || !addr.country.trim()) {
+            return `Please enter the destination country for ${type.toLowerCase()}.`;
+        }
+        return null;
     };
+
+    const finalBilling = billingOption === 'same' ? shippingAddress : billingAddress;
+    const currentPayable = summary ? summary.grandTotal : (subtotal + (subtotal > 1199 ? 0 : 75) + 19);
 
     const handleFormSubmit = async (e) => {
         e.preventDefault();
         setError('');
 
-        const finalBilling = billingOption === 'same' ? shippingAddress : billingAddress;
-
-        // Validation checks
-        if (!validateAddress(shippingAddress)) {
-            setError('Please fill in all required shipping address fields.');
-            return;
-        }
-        if (!/^\d{10}$/.test(shippingAddress.phone)) {
-            setError('Shipping phone number must contain exactly 10 digits.');
+        // Specific field-by-field validation checks
+        const shippingError = validateAddressFieldByField(shippingAddress, 'Shipping');
+        if (shippingError) {
+            setError(shippingError);
             return;
         }
 
         if (billingOption === 'different') {
-            if (!validateAddress(billingAddress)) {
-                setError('Please fill in all required billing address fields.');
-                return;
-            }
-            if (!/^\d{10}$/.test(billingAddress.phone)) {
-                setError('Billing phone number must contain exactly 10 digits.');
+            const billingError = validateAddressFieldByField(billingAddress, 'Billing');
+            if (billingError) {
+                setError(billingError);
                 return;
             }
         }
 
         if (!isTermsAccepted) {
-            setError('You must agree to the Terms and Conditions and Privacy Policy.');
+            setError('Please review and check the box to agree to the Terms & Conditions and Privacy Policy.');
             return;
         }
 
         if (paymentMethod !== 'COD' && !scriptLoaded) {
-            setError('Payment gateway library is loading. Please try again.');
+            setError('The secure Razorpay payment gateway is still initializing. Please wait a moment and try again.');
             return;
         }
 
         setProcessing(true);
-        console.log("DEBUG: Frontend REACT_APP_RAZORPAY_KEY is:", process.env.REACT_APP_RAZORPAY_KEY);
+
+        const itemsPayload = cart.map(item => ({
+            productid: item.productId || item.product || item._id,
+            productName: item.productDetails?.name || item.name || 'Product',
+            quantity: item.quantity,
+            price: Number(item.price || item.productDetails?.new_price || 0),
+            images: item.productDetails?.image ? [item.productDetails.image] : []
+        }));
 
         try {
             // If paymentMethod is COD, skip Razorpay order generation and trigger checkout directly
             if (paymentMethod === 'COD') {
                 const checkoutPayload = {
-                    items: cart.map(item => ({
-                        productid: item.productId || item._id,
-                        productName: item.productDetails?.name || 'Product',
-                        quantity: item.quantity,
-                        price: item.price,
-                        images: item.productDetails?.image ? [item.productDetails.image] : []
-                    })),
+                    items: itemsPayload,
                     shippingAddress,
                     billingAddress: finalBilling,
                     paymentMethod: 'COD',
-                    totalPrice: finalTotal,
+                    totalPrice: currentPayable,
                     userEmail: user?.email || '',
                     razorpay_order_id: 'COD',
                     razorpay_payment_id: 'COD'
@@ -176,9 +273,16 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                 return;
             }
 
-            // Step 1: Call backend to create Razorpay order
-            const rzpOrder = await createRazorpayOrder(finalTotal);
-            console.log("DEBUG: Backend returned Razorpay Order object:", rzpOrder);
+            // Step 1: Call backend to create Razorpay order with verified items & address
+            const orderPayload = {
+                items: itemsPayload,
+                shippingAddress,
+                shippingFee: summary?.shippingFee !== undefined ? summary.shippingFee : (subtotal > 1199 ? 0 : 75),
+                platformFee: summary?.platformFee !== undefined ? summary.platformFee : 19,
+                discount: summary?.discount || 0
+            };
+
+            const rzpOrder = await createRazorpayOrder(orderPayload);
 
             // Step 2: Configure options for the Razorpay widget with explicit UPI block support
             const options = {
@@ -186,7 +290,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                 amount: rzpOrder.amount,
                 currency: rzpOrder.currency || 'INR',
                 name: 'RBLA Store',
-                description: 'Order Checkout Payment',
+                description: 'Order Checkout Payment (GST Included)',
                 order_id: (rzpOrder.id && !rzpOrder.id.startsWith('order_mock_')) ? rzpOrder.id : undefined,
                 prefill: {
                     name: shippingAddress.name,
@@ -230,25 +334,19 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                             razorpay_payment_id: response.razorpay_payment_id,
                             razorpay_signature: response.razorpay_signature || 'mock_signature_value',
                             paymentMethod,
-                            amount: finalTotal,
+                            amount: currentPayable,
                             billingAddress: finalBilling
                         };
 
                         await verifyRazorpayPayment(verificationData);
 
-                        // Step 4: Finalize checkout, save order, clear cart, email receipt
+                        // Step 4: Finalize checkout, save order with GST snapshot, clear cart
                         const checkoutPayload = {
-                            items: cart.map(item => ({
-                                productid: item.productId || item._id,
-                                productName: item.productDetails?.name || 'Product',
-                                quantity: item.quantity,
-                                price: item.price,
-                                images: item.productDetails?.image ? [item.productDetails.image] : []
-                            })),
+                            items: itemsPayload,
                             shippingAddress,
                             billingAddress: finalBilling,
                             paymentMethod,
-                            totalPrice: finalTotal,
+                            totalPrice: currentPayable,
                             userEmail: user?.email || '',
                             razorpay_order_id: response.razorpay_order_id || rzpOrder.id,
                             razorpay_payment_id: response.razorpay_payment_id
@@ -260,7 +358,6 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                             setProcessing(false);
                             handleCheckoutSuccess();
                             onClose();
-                            // Redirect to /order/:orderId
                             navigate(`/order/${checkoutResponse.orderId}`);
                         } else {
                             throw new Error(checkoutResponse.message || 'Checkout finalization failed.');
@@ -296,7 +393,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                 {/* Header */}
                 <div className="checkout-modal-header">
                     <h2>Checkout</h2>
-                    <button className="close-modal-btn" onClick={onClose} disabled={processing}>
+                    <button className="close-modal-btn" onClick={onClose} disabled={processing} aria-label="Close Checkout">
                         <X size={20} />
                     </button>
                 </div>
@@ -311,34 +408,101 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                         </div>
                     )}
 
-                    {/* Order Summary Section */}
+                    {/* Order Summary Section with Indian GST Breakdown */}
                     <div className="checkout-section-box">
                         <div className="section-title-row">
-                            <h3>Order Summary</h3>
+                            <h3>Order & GST Summary {isCalculating && <RefreshCw size={14} className="spin-icon" />}</h3>
                             <div className="items-list-right">
-                                {cart.map((item, idx) => (
-                                    <div key={idx} className="summary-item-line">
-                                        {item.productDetails?.name || 'Product'} {item.quantity} × ₹{item.price.toFixed(0)}
-                                    </div>
-                                ))}
+                                {cart.map((item, idx) => {
+                                    const itemRate = item.productDetails?.gstRate !== undefined 
+                                        ? item.productDetails.gstRate 
+                                        : (item.gstRate !== undefined ? item.gstRate : 5);
+                                    return (
+                                        <div key={idx} className="summary-item-line">
+                                            <span>{item.productDetails?.name || item.name || 'Product'} × {item.quantity} (₹{(Number(item.price || item.productDetails?.new_price || 0)).toFixed(0)})</span>
+                                            <span className="item-gst-pill">GST {itemRate}%</span>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         </div>
+
                         <div className="checkout-summary-breakdown">
                             <div className="summary-breakdown-row">
-                                <span>Subtotal:</span>
-                                <span>₹{subtotal.toFixed(2)}</span>
+                                <span>Subtotal (Items):</span>
+                                <span>₹{(summary?.subtotal || subtotal).toFixed(2)}</span>
                             </div>
+
+                            {summary?.taxableAmount !== undefined && (
+                                <div className="summary-breakdown-row text-muted-row">
+                                    <span>Taxable Value:</span>
+                                    <span>₹{summary.taxableAmount.toFixed(2)}</span>
+                                </div>
+                            )}
+
+                            {/* Detailed Intra-state vs Inter-state GST Breakdown with Percentages */}
+                            {summary ? (
+                                summary.isInterState ? (
+                                    <>
+                                        <div className="summary-breakdown-row gst-highlight">
+                                            <span>IGST (Inter-State - {summary.igstRateLabel || (summary.gstRateLabel ? `${summary.gstRateLabel}` : '5%')}):</span>
+                                            <span>₹{summary.igst.toFixed(2)}</span>
+                                        </div>
+                                        {summary.rateTiers && summary.rateTiers.length > 1 && (
+                                            <div className="gst-tier-breakdown">
+                                                {summary.rateTiers.map((tier) => (
+                                                    <div key={tier.rate} className="summary-breakdown-row sub-tax-row">
+                                                        <span>↳ IGST @ {tier.rate}% (on ₹{tier.taxable.toFixed(2)}):</span>
+                                                        <span>₹{tier.igst.toFixed(2)}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="summary-breakdown-row gst-highlight">
+                                            <span>CGST (Central Tax - {summary.cgstRateLabel || (summary.gstRate ? `${summary.gstRate / 2}%` : '2.5%')}):</span>
+                                            <span>₹{summary.cgst.toFixed(2)}</span>
+                                        </div>
+                                        <div className="summary-breakdown-row gst-highlight">
+                                            <span>SGST (State Tax - {summary.sgstRateLabel || (summary.gstRate ? `${summary.gstRate / 2}%` : '2.5%')}):</span>
+                                            <span>₹{summary.sgst.toFixed(2)}</span>
+                                        </div>
+                                        {summary.rateTiers && summary.rateTiers.length > 1 && (
+                                            <div className="gst-tier-breakdown">
+                                                {summary.rateTiers.map((tier) => (
+                                                    <div key={tier.rate} className="summary-breakdown-row sub-tax-row">
+                                                        <span>↳ Rate {tier.rate}% (CGST {tier.rate / 2}% + SGST {tier.rate / 2}% on ₹{tier.taxable.toFixed(2)}):</span>
+                                                        <span>₹{tier.gst.toFixed(2)}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </>
+                                )
+                            ) : null}
+
+                            {summary?.totalGst > 0 && (
+                                <div className="summary-breakdown-row text-muted-row">
+                                    <span>Total GST ({summary.gstRateLabel || '5%'}):</span>
+                                    <span>₹{summary.totalGst.toFixed(2)}</span>
+                                </div>
+                            )}
+
                             <div className="summary-breakdown-row">
                                 <span>Delivery Fee:</span>
-                                <span>{deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : 'FREE'}</span>
+                                <span>{(summary?.shippingFee === 0 || (subtotal > 1199 && !summary)) ? 'FREE' : `₹${(summary?.shippingFee || 75).toFixed(2)}`}</span>
                             </div>
+
                             <div className="summary-breakdown-row">
                                 <span>Platform Fee:</span>
-                                <span>₹{platformFee.toFixed(2)}</span>
+                                <span>₹{(summary?.platformFee !== undefined ? summary.platformFee : 19).toFixed(2)}</span>
                             </div>
+
                             <div className="summary-breakdown-row total-highlight-row">
-                                <span>Total:</span>
-                                <span>₹{finalTotal.toFixed(2)}</span>
+                                <span>Final Payable Amount:</span>
+                                <span>₹{currentPayable.toFixed(2)}</span>
                             </div>
                         </div>
                     </div>
@@ -392,10 +556,24 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                         </div>
 
                         <div className="checkout-form-group">
+                            <label>State (Place of Supply for GST) *</label>
+                            <select
+                                className="checkout-select"
+                                value={shippingAddress.state}
+                                onChange={e => setShippingAddress({ ...shippingAddress, state: e.target.value })}
+                                required
+                            >
+                                {INDIAN_STATES.map(s => (
+                                    <option key={s} value={s}>{s}</option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="checkout-form-group">
                             <label>Postal Code *</label>
                             <input
                                 type="text"
-                                placeholder="Enter postal code"
+                                placeholder="Enter 6-digit postal code"
                                 value={shippingAddress.postalCode}
                                 onChange={e => setShippingAddress({ ...shippingAddress, postalCode: e.target.value })}
                                 required
@@ -490,6 +668,20 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                                 </div>
 
                                 <div className="checkout-form-group">
+                                    <label>State *</label>
+                                    <select
+                                        className="checkout-select"
+                                        value={billingAddress.state}
+                                        onChange={e => setBillingAddress({ ...billingAddress, state: e.target.value })}
+                                        required
+                                    >
+                                        {INDIAN_STATES.map(s => (
+                                            <option key={s} value={s}>{s}</option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                <div className="checkout-form-group">
                                     <label>Postal Code *</label>
                                     <input
                                         type="text"
@@ -543,11 +735,11 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                                     </div>
                                     <div className="qr-code-wrapper">
                                         <img 
-                                            src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=rblastore@okicici&pn=RBLA%20Store&am=${finalTotal.toFixed(2)}&cu=INR`)}`} 
+                                            src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=rblastore@okicici&pn=RBLA%20Store&am=${currentPayable.toFixed(2)}&cu=INR`)}`} 
                                             alt="Scan UPI QR Code to Pay" 
                                             className="upi-qr-img"
                                         />
-                                        <p className="qr-scan-text">Scan with Google Pay, PhonePe, Paytm, or BHIM to Pay <strong>₹{finalTotal.toFixed(2)}</strong></p>
+                                        <p className="qr-scan-text">Scan with Google Pay, PhonePe, Paytm, or BHIM to Pay <strong>₹{currentPayable.toFixed(2)}</strong></p>
                                     </div>
                                     <div className="checkout-form-group" style={{ marginBottom: 0 }}>
                                         <label>Or Enter Your UPI ID (VPA)</label>
@@ -608,7 +800,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                                 </span>
                             ) : (
                                 <>
-                                    <Lock size={16} /> Pay ₹{finalTotal.toFixed(2)}
+                                    <Lock size={16} /> Pay ₹{currentPayable.toFixed(2)}
                                 </>
                             )}
                         </button>

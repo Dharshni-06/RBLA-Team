@@ -94,19 +94,19 @@ const Careers = () => {
 
   const validateForm = () => {
     const tempErrors = {};
-    if (!formData.name.trim()) tempErrors.name = 'Name is required';
+    if (!formData.name.trim()) tempErrors.name = 'Full name is required';
     if (!formData.email.trim()) {
-      tempErrors.email = 'Email is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      tempErrors.email = 'Please enter a valid email address';
+      tempErrors.email = 'Email address is required';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email.trim())) {
+      tempErrors.email = 'Please enter a valid email address (e.g. name@domain.com)';
     }
     if (!formData.phone.trim()) {
-      tempErrors.phone = 'Phone number is required';
+      tempErrors.phone = 'Contact phone number is required';
     } else if (!/^\+?[0-9]{10,12}$/.test(formData.phone.replace(/[\s-]/g, ''))) {
-      tempErrors.phone = 'Please enter a valid phone number (10-12 digits)';
+      tempErrors.phone = 'Please enter a valid phone number (10 to 12 digits)';
     }
-    if (!formData.resume) tempErrors.resume = 'Please upload a resume (PDF/DOC)';
-    if (!formData.coverLetter.trim()) tempErrors.coverLetter = 'Cover letter statement is required';
+    if (!formData.resume) tempErrors.resume = 'Please upload your resume (PDF or DOC format)';
+    if (!formData.coverLetter.trim()) tempErrors.coverLetter = 'Please write a brief statement on why you want to join our team';
 
     setErrors(tempErrors);
     return Object.keys(tempErrors).length === 0;
@@ -122,7 +122,8 @@ const Careers = () => {
       toast.success(`Application submitted successfully for ${selectedRole.title}! We will get back to you soon.`);
       handleCloseModal();
     } else {
-      toast.error('Please correct the validation errors in the form.');
+      const firstError = Object.values(errors)[0] || 'Please complete all required fields on the application form.';
+      toast.error(firstError);
     }
   };
 

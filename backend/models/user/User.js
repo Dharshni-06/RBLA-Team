@@ -40,6 +40,14 @@ const userSchema = new mongoose.Schema({
     type: Date,
     required: false
   },
+  resetPasswordOtp: {
+    type: String,
+    required: false
+  },
+  resetPasswordOtpExpires: {
+    type: Date,
+    required: false
+  },
   isVerified: { 
     type: Boolean, 
     default: false // Tracks if email is verified and signup is complete

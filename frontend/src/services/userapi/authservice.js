@@ -58,6 +58,31 @@ export const login = async (email, password) => {
   }
 };
 
+// Forgot Password - Send Reset OTP
+export const forgotPassword = async (email) => {
+  try {
+    const response = await axios.post(`${API_URL}/forgot-password`, { email });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Error sending reset password OTP' };
+  }
+};
+
+// Reset Password with OTP
+export const resetPassword = async (email, otp, newPassword, confirmPassword) => {
+  try {
+    const response = await axios.post(`${API_URL}/reset-password`, {
+      email,
+      otp,
+      newPassword,
+      confirmPassword
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data || { success: false, message: 'Error resetting password' };
+  }
+};
+
 // Get auth token
 export const getAuthToken = () => {
   return localStorage.getItem('token');

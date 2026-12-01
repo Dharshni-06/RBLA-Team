@@ -33,7 +33,11 @@ const Cart = () => {
   // Free shipping on orders above ₹1199
   const deliveryFee = cartTotal > 1199 ? 0 : 75;
   const platformFee = 19;
-  const totalAmount = cartTotal + deliveryFee + platformFee;
+  const estGst = cartItems.reduce((acc, it) => {
+    const r = it.productDetails?.gstRate !== undefined ? it.productDetails.gstRate : 5;
+    return acc + (it.price * it.quantity * (r / 100));
+  }, 0);
+  const totalAmount = cartTotal + estGst + deliveryFee + platformFee;
 
   if (loading) {
     return (
@@ -88,6 +92,9 @@ const Cart = () => {
                 {item.productDetails.printedSide && (
                   <p className="item-print">Print: {item.productDetails.printedSide}</p>
                 )}
+                <p style={{ color: '#0055ff', fontSize: '0.82rem', fontWeight: '600', margin: '4px 0 0 0' }}>
+                  GST Rate: {item.productDetails?.gstRate !== undefined ? item.productDetails.gstRate : 5}% (CGST {((item.productDetails?.gstRate !== undefined ? item.productDetails.gstRate : 5) / 2)}% + SGST {((item.productDetails?.gstRate !== undefined ? item.productDetails.gstRate : 5) / 2)}%)
+                </p>
               </div>
 
               <div className="item-quantity">
@@ -129,6 +136,31 @@ const Cart = () => {
             <span>Subtotal</span>
             <span>₹{cartTotal.toFixed(2)}</span>
           </div>
+
+          {/* Estimated CGST and SGST Breakdown with Percentages */}
+          {(() => {
+            const rates = [...new Set(cartItems.map(i => (i.productDetails?.gstRate !== undefined ? i.productDetails.gstRate : 5)))].sort((a,b) => a-b);
+            const rateStr = rates.map(r => `${r}%`).join(', ');
+            const cgstStr = rates.map(r => `${r/2}%`).join(', ');
+            const sgstStr = rates.map(r => `${r/2}%`).join(', ');
+            return (
+              <>
+                <div className="summary-row" style={{ color: '#0055ff', fontSize: '0.92rem' }}>
+                  <span>Est. CGST ({cgstStr})</span>
+                  <span>₹{(estGst / 2).toFixed(2)}</span>
+                </div>
+                <div className="summary-row" style={{ color: '#0055ff', fontSize: '0.92rem' }}>
+                  <span>Est. SGST ({sgstStr})</span>
+                  <span>₹{(estGst / 2).toFixed(2)}</span>
+                </div>
+                <div className="summary-row" style={{ fontSize: '0.86rem', color: '#666' }}>
+                  <span>Est. Total GST ({rateStr})</span>
+                  <span>₹{estGst.toFixed(2)}</span>
+                </div>
+              </>
+            );
+          })()}
+
           <div className="summary-row">
             <span>Delivery Fee</span>
             <span>{deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : <strong style={{ color: '#27ae60' }}>FREE</strong>}</span>
@@ -138,7 +170,7 @@ const Cart = () => {
             <span>₹{platformFee.toFixed(2)}</span>
           </div>
           <div className="summary-row total">
-            <span>Total</span>
+            <span>Estimated Total</span>
             <span>₹{totalAmount.toFixed(2)}</span>
           </div>
           

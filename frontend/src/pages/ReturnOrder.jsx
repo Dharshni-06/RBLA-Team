@@ -90,25 +90,25 @@ const ReturnOrder = () => {
   const validateForm = () => {
     const tempErrors = {};
     if (!formData.orderId.trim()) {
-      tempErrors.orderId = 'Order ID is required';
+      tempErrors.orderId = 'Please enter your Order ID (found in your confirmation email or orders tab)';
     }
     
     if (!formData.email.trim()) {
-      tempErrors.email = 'Email address is required';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      tempErrors.email = 'Please enter a valid email address';
+      tempErrors.email = 'Please enter the email address used to place this order';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email.trim())) {
+      tempErrors.email = 'Please enter a valid email address (e.g. name@example.com)';
     }
 
     if (!formData.productId) {
-      tempErrors.productId = 'Please select a product to return';
+      tempErrors.productId = 'Please select the specific product from this order you wish to return';
     }
 
     if (!formData.reason) {
-      tempErrors.reason = 'Please select a reason for the return';
+      tempErrors.reason = 'Please select a reason for initiating this return request';
     }
 
     if (formData.reason === 'other' && !formData.details.trim()) {
-      tempErrors.details = 'Additional details are required for other reason';
+      tempErrors.details = 'Please provide details explaining the reason for your return';
     }
 
     setErrors(tempErrors);
@@ -146,7 +146,8 @@ const ReturnOrder = () => {
         toast.error(err.response?.data?.message || 'Failed to submit return request.');
       }
     } else {
-      toast.error('Please correct the validation errors in the form.');
+      const firstError = Object.values(errors)[0] || 'Please complete all required fields for your return request.';
+      toast.error(firstError);
     }
   };
 

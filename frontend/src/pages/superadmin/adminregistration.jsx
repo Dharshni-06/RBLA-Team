@@ -206,71 +206,61 @@ const AdminRegistration = () => {
         let newErrors = {};
         
         // Name validation
-        if (!formData.name) {
-            newErrors.name = "Full Name is required";
-            console.log("Validation failed: Name is required");
+        if (!formData.name || !formData.name.trim()) {
+            newErrors.name = "Full Name is required (minimum 2 characters)";
+        } else if (formData.name.trim().length < 2) {
+            newErrors.name = "Full Name must contain at least 2 characters";
         }
         
         // Email validation
-        if (!formData.email) {
-            newErrors.email = "Email is required";
-            console.log("Validation failed: Email is required");
-        } else if (!/^\S+@\S+\.\S+$/.test(formData.email)) {
-            newErrors.email = "Please enter a valid email address";
-            console.log("Validation failed: Invalid email format");
+        if (!formData.email || !formData.email.trim()) {
+            newErrors.email = "Email address is required";
+        } else if (!/^\S+@\S+\.\S+$/.test(formData.email.trim())) {
+            newErrors.email = "Please enter a valid email address (e.g. name@domain.com)";
         }
         
         // Phone validation
-        if (!formData.phoneNumber) {
+        if (!formData.phoneNumber || !formData.phoneNumber.trim()) {
             newErrors.phoneNumber = "Phone Number is required";
-            console.log("Validation failed: Phone number is required");
-        } else if (!/^[0-9]{10}$/.test(formData.phoneNumber)) {
-            newErrors.phoneNumber = "Phone number must be 10 digits";
-            console.log("Validation failed: Phone number must be 10 digits, got:", formData.phoneNumber);
-        }
-        
-        // Username validation
-        if (!formData.username) {
-            newErrors.username = "Username is required";
-            console.log("Validation failed: Username is required");
-        } else if (formData.storeName && !new RegExp(`^[a-zA-Z0-9_]+@${formData.storeName}$`).test(formData.username)) {
-            newErrors.username = `Username must be in format: username@${formData.storeName}`;
-            console.log(`Validation failed: Username must be in format username@${formData.storeName}, got:`, formData.username);
-        }
-        
-        // Aadhar validation
-        if (!formData.aadharNumber) {
-            newErrors.aadharNumber = "Aadhar Number is required";
-            console.log("Validation failed: Aadhar number is required");
-        } else if (!/^[0-9]{12}$/.test(formData.aadharNumber)) {
-            newErrors.aadharNumber = "Aadhar number must be 12 digits";
-            console.log("Validation failed: Aadhar number must be 12 digits, got:", formData.aadharNumber, "Length:", formData.aadharNumber.length);
+        } else if (!/^[6-9][0-9]{9}$/.test(formData.phoneNumber.trim())) {
+            newErrors.phoneNumber = "Phone number must be a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9";
         }
         
         // Store validation
         if (!formData.storeName) {
-            newErrors.storeName = "Store selection is required";
-            console.log("Validation failed: Store selection is required");
+            newErrors.storeName = "Store selection is required before setting username";
+        }
+
+        // Username validation
+        if (!formData.username || !formData.username.trim()) {
+            newErrors.username = "Username is required";
+        } else if (formData.storeName && !new RegExp(`^[a-zA-Z0-9_]+@${formData.storeName}$`).test(formData.username.trim())) {
+            newErrors.username = `Username must be in format: username@${formData.storeName}`;
+        }
+        
+        // Aadhar validation
+        if (!formData.aadharNumber || !formData.aadharNumber.trim()) {
+            newErrors.aadharNumber = "Aadhar Number is required";
+        } else if (!/^[0-9]{12}$/.test(formData.aadharNumber.trim())) {
+            newErrors.aadharNumber = "Aadhar number must be exactly 12 numeric digits";
         }
         
         // Password validation
         if (!formData.password) {
             newErrors.password = "Password is required";
-            console.log("Validation failed: Password is required");
         } else if (formData.password.length < 6) {
             newErrors.password = "Password must be at least 6 characters long";
-            console.log("Validation failed: Password must be at least 6 characters");
         }
         
         // Confirm password validation
-        if (formData.password !== formData.confirmPassword) {
-            newErrors.confirmPassword = "Passwords do not match";
-            console.log("Validation failed: Passwords do not match");
+        if (!formData.confirmPassword) {
+            newErrors.confirmPassword = "Please confirm your password";
+        } else if (formData.password !== formData.confirmPassword) {
+            newErrors.confirmPassword = "Passwords do not match. Please ensure both passwords are identical.";
         }
 
         setErrors(newErrors);
         const isValid = Object.keys(newErrors).length === 0;
-        console.log("Form validation result:", isValid ? "Valid" : "Invalid");
         return isValid;
     };
 
@@ -344,8 +334,9 @@ const AdminRegistration = () => {
                 setIsLoading(false);
             }
         } else {
-            console.log("Validation failed. Errors:", errors);
-            showToast("Please fix the errors in the form before submitting.", "error");
+            const firstError = Object.values(errors)[0] || "Please correct the required fields in the registration form.";
+            showToast(firstError, "error");
+            setErrorMessage(firstError);
         }
     };
 

@@ -287,6 +287,11 @@ ${reviewsWithStars}`;
           <div className="price-section">
             {product.old_price && <span className="original-price">₹{product.old_price}</span>}
             <span className="current-price">₹{product.new_price || product.price}</span>
+            <div style={{ marginTop: '4px', fontSize: '0.86rem', color: '#0055ff', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ background: '#eff6ff', padding: '2px 8px', borderRadius: '4px', border: '1px solid #bfdbfe' }}>
+                GST {product.gstRate || 5}% (CGST {((product.gstRate || 5) / 2)}% + SGST {((product.gstRate || 5) / 2)}%)
+              </span>
+            </div>
           </div>
           <div className="stock-info">
             {product.stock > 0 ? (

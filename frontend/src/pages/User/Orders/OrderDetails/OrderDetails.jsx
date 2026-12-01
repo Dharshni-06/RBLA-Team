@@ -81,11 +81,12 @@ const OrderDetails = () => {
                 <div className="shipping-details">
                     <h2>Shipping Details</h2>
                     <div className="address-card">
-                        <p><strong>{order.shippingAddress.fullName}</strong></p>
-                        <p>{order.shippingAddress.address}</p>
-                        <p>{order.shippingAddress.city}, {order.shippingAddress.state}</p>
-                        <p>PIN: {order.shippingAddress.pincode}</p>
-                        <p>Phone: {order.shippingAddress.phone}</p>
+                        <p><strong>{order.shippingAddress?.fullName || order.shippingAddress?.name || 'Customer'}</strong></p>
+                        <p>{order.shippingAddress?.address}</p>
+                        <p>{order.shippingAddress?.city}{order.shippingAddress?.state ? `, ${order.shippingAddress.state}` : ''}</p>
+                        <p>PIN: {order.shippingAddress?.pincode || order.shippingAddress?.postalCode}</p>
+                        <p>Phone: {order.shippingAddress?.phone}</p>
+                        {order.placeOfSupply && <p style={{ fontSize: '0.85rem', color: '#666', marginTop: '4px' }}>Place of Supply: {order.placeOfSupply}</p>}
                     </div>
                 </div>
 
@@ -117,6 +118,11 @@ const OrderDetails = () => {
                                         <p>Quantity: {item.quantity}</p>
                                         <p>Price: ₹{item.price}</p>
                                         <p>Total: ₹{item.price * item.quantity}</p>
+                                        {(item.product?.gstRate || item.gstRate) && (
+                                            <p style={{ color: '#0055ff', fontWeight: '600', fontSize: '0.88rem' }}>
+                                                GST Rate: {item.product?.gstRate || item.gstRate}% (CGST {((item.product?.gstRate || item.gstRate) / 2)}% + SGST {((item.product?.gstRate || item.gstRate) / 2)}%)
+                                            </p>
+                                        )}
                                     </div>
                                     {(() => {
                                         const productReturn = Array.isArray(order.returnRequests) ? order.returnRequests.find(r => {
@@ -222,19 +228,54 @@ const OrderDetails = () => {
                 </div>
 
                 <div className="order-summary">
-                    <h2>Order Summary</h2>
+                    <h2>Order & GST Summary</h2>
                     <div className="summary-details">
                         <div className="summary-row">
                             <span>Subtotal:</span>
-                            <span>₹{order.totalAmount}</span>
+                            <span>₹{order.subtotal !== undefined ? order.subtotal.toFixed(2) : (order.totalAmount || 0).toFixed(2)}</span>
+                        </div>
+                        {order.taxableAmount !== undefined && (
+                            <div className="summary-row" style={{ color: '#6b7280', fontSize: '0.9rem' }}>
+                                <span>Taxable Amount:</span>
+                                <span>₹{order.taxableAmount.toFixed(2)}</span>
+                            </div>
+                        )}
+                        {order.totalGst > 0 && (
+                            order.isInterState ? (
+                                <div className="summary-row" style={{ color: '#0055ff', fontWeight: '500' }}>
+                                    <span>IGST (Integrated Tax - {order.gstRate ? `${order.gstRate}%` : (order.taxBreakdown?.rateWise ? Object.keys(order.taxBreakdown.rateWise).map(r => `${r}%`).join(', ') : '5%')}):</span>
+                                    <span>₹{order.igst.toFixed(2)}</span>
+                                </div>
+                            ) : (
+                                <>
+                                    <div className="summary-row" style={{ color: '#0055ff', fontWeight: '500' }}>
+                                        <span>CGST (Central Tax - {order.gstRate ? `${order.gstRate / 2}%` : (order.taxBreakdown?.rateWise ? Object.keys(order.taxBreakdown.rateWise).map(r => `${Number(r) / 2}%`).join(', ') : '2.5%')}):</span>
+                                        <span>₹{(order.cgst || 0).toFixed(2)}</span>
+                                    </div>
+                                    <div className="summary-row" style={{ color: '#0055ff', fontWeight: '500' }}>
+                                        <span>SGST (State Tax - {order.gstRate ? `${order.gstRate / 2}%` : (order.taxBreakdown?.rateWise ? Object.keys(order.taxBreakdown.rateWise).map(r => `${Number(r) / 2}%`).join(', ') : '2.5%')}):</span>
+                                        <span>₹{(order.sgst || 0).toFixed(2)}</span>
+                                    </div>
+                                </>
+                            )
+                        )}
+                        <div className="summary-row">
+                            <span>Total GST ({order.gstRate ? `${order.gstRate}%` : (order.taxBreakdown?.rateWise ? Object.keys(order.taxBreakdown.rateWise).map(r => `${r}%`).join(', ') : '5%')}):</span>
+                            <span>₹{order.totalGst.toFixed(2)}</span>
                         </div>
                         <div className="summary-row">
-                            <span>Shipping:</span>
-                            <span>₹{order.totalAmount > 1000 ? 0 : 50}</span>
+                            <span>Delivery Fee:</span>
+                            <span>{order.shippingFee === 0 ? 'FREE' : `₹${(order.shippingFee || 0).toFixed(2)}`}</span>
                         </div>
+                        {order.platformFee !== undefined && order.platformFee > 0 && (
+                            <div className="summary-row">
+                                <span>Platform Fee:</span>
+                                <span>₹{order.platformFee.toFixed(2)}</span>
+                            </div>
+                        )}
                         <div className="summary-row total">
-                            <span>Total:</span>
-                            <span>₹{order.totalAmount > 1000 ? order.totalAmount : order.totalAmount + 50}</span>
+                            <span>Grand Total:</span>
+                            <span>₹{(order.totalPrice !== undefined ? order.totalPrice : order.totalAmount).toFixed(2)}</span>
                         </div>
                     </div>
                 </div>

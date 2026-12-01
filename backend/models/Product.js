@@ -31,7 +31,20 @@ const productSchema = new mongoose.Schema({
     store: {
         type: String,
         required: true,
-        enum: ['entrepreneur 1', 'entrepreneur 3', 'entrepreneur 2']
+        trim: true
+    },
+    gstRate: {
+        type: Number,
+        min: 0,
+        max: 100
+    },
+    hsnCode: {
+        type: String,
+        trim: true
+    },
+    isTaxInclusive: {
+        type: Boolean,
+        default: false
     },
     size: {
         breadth: { type: Number, required: true },

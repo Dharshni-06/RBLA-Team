@@ -25,6 +25,24 @@ const getStartDate = (timeframe) => {
     }
 };
 
+const itemMatchesStore = (item, store) => {
+    if (!item || !store) return false;
+    const s = store.toLowerCase().trim();
+    if (item.store && item.store.toLowerCase().trim() === s) return true;
+    if (item.product && item.product.store && item.product.store.toLowerCase().trim() === s) return true;
+    return false;
+};
+
+const orderMatchesStore = (order, store) => {
+    if (!order || !store) return false;
+    const s = store.toLowerCase().trim();
+    if (order.store && order.store.toLowerCase().trim() === s) return true;
+    if (Array.isArray(order.stores) && order.stores.some(st => st && st.toLowerCase().trim() === s)) return true;
+    if (Array.isArray(order.products) && order.products.some(p => itemMatchesStore(p, s))) return true;
+    if (Array.isArray(order.items) && order.items.some(p => itemMatchesStore(p, s))) return true;
+    return false;
+};
+
 // Helper function to calculate sales metrics
 const calculateSalesMetrics = (orders, store) => {
     let totalSales = 0;
@@ -33,10 +51,10 @@ const calculateSalesMetrics = (orders, store) => {
     let averageOrderValue = 0;
 
     orders.forEach(order => {
-        const storeProducts = order.products.filter(p => p.product && p.product.store === store);
-        const orderTotal = storeProducts.reduce((sum, p) => sum + (p.quantity * p.price), 0);
+        const storeProducts = (order.products || []).filter(p => itemMatchesStore(p, store));
+        const orderTotal = storeProducts.reduce((sum, p) => sum + (p.quantity * (p.price || 0)), 0);
         totalSales += orderTotal;
-        totalProducts += storeProducts.reduce((sum, p) => sum + p.quantity, 0);
+        totalProducts += storeProducts.reduce((sum, p) => sum + (p.quantity || 1), 0);
     });
 
     averageOrderValue = totalOrders > 0 ? totalSales / totalOrders : 0;
@@ -80,10 +98,8 @@ const getSalesOverview = async (req, res) => {
         });
         console.log('Total orders in database matching status/timeframe:', orders.length);
 
-        // Filter orders that contain products from the store
-        const storeOrders = orders.filter(order => 
-            order.products.some(p => p.product && p.product.store === store)
-        );
+        // Filter orders that contain products from the store or belong to the store
+        const storeOrders = orders.filter(order => orderMatchesStore(order, store));
         console.log('Found orders for store:', storeOrders.length);
 
         // Calculate total sales and other metrics
@@ -258,9 +274,7 @@ const getSalesReport = async (req, res) => {
             .sort({ createdAt: -1 });
 
         // Filter orders that contain products from the store
-        const storeOrders = orders.filter(order => 
-            order.products.some(p => p.product && p.product.store === store)
-        );
+        const storeOrders = orders.filter(order => orderMatchesStore(order, store));
 
         console.log('Found orders for store sales report:', storeOrders.length);
 
@@ -270,18 +284,18 @@ const getSalesReport = async (req, res) => {
 
         // Process orders to get sales data
         const salesData = paginatedOrders.map(order => {
-            const storeProducts = order.products.filter(p => p.product && p.product.store === store);
+            const storeProducts = (order.products || []).filter(p => itemMatchesStore(p, store));
             return {
                 orderId: order.orderNumber,
-                date: order.createdAt,
-                customer: (order.shippingAddress && order.shippingAddress.fullName) || (order.user && order.user.name) || 'Unknown Customer',
+                date: order.createdAt || order.orderDate,
+                customer: (order.shippingAddress && (order.shippingAddress.fullName || order.shippingAddress.name)) || (order.user && order.user.name) || order.customerEmail || 'Valued Customer',
                 products: storeProducts.map(p => ({
-                    name: p.product ? p.product.name : 'Unknown Product',
+                    name: (p.product && p.product.name) || p.name || p.productName || 'Product',
                     quantity: p.quantity,
                     price: p.price,
                     total: p.quantity * p.price
                 })),
-                total: storeProducts.reduce((sum, p) => sum + (p.quantity * p.price), 0)
+                total: storeProducts.reduce((sum, p) => sum + (p.quantity * (p.price || 0)), 0)
             };
         });
 

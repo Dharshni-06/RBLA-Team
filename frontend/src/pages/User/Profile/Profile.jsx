@@ -79,15 +79,26 @@ const Profile = () => {
         }
     };
 
-    const validatePhoneNumber = (number) => {
-        if (!number) {
-            return 'Phone number is required';
+    const validateName = (name) => {
+        if (!name || !name.trim()) {
+            return 'Full name is required';
         }
-        if (!/^\d{10}$/.test(number)) {
+        if (name.trim().length < 2) {
+            return 'Full name must contain at least 2 characters';
+        }
+        return '';
+    };
+
+    const validatePhoneNumber = (number) => {
+        if (!number || !number.trim()) {
+            return 'Phone number is required for order and delivery notifications';
+        }
+        const cleaned = number.replace(/[\s-]/g, '');
+        if (!/^\d{10}$/.test(cleaned)) {
             return 'Phone number must be exactly 10 digits';
         }
-        if (!/^[6-9]\d{9}$/.test(number)) {
-            return 'Phone number must start with 6, 7, 8, or 9';
+        if (!/^[6-9]\d{9}$/.test(cleaned)) {
+            return 'Please enter a valid Indian mobile number starting with 6, 7, 8, or 9';
         }
         return '';
     };
@@ -111,33 +122,46 @@ const Profile = () => {
                 ...prev,
                 [name]: value
             }));
+            if (name === 'name') {
+                const nameErr = validateName(value);
+                setValidationError(nameErr);
+            }
         }
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         
+        // Validate name before submission
+        const nameError = validateName(profile.name);
+        if (nameError) {
+            setValidationError(nameError);
+            setMessage({ text: nameError, type: 'error' });
+            return;
+        }
+
         // Validate phone number before submission
         const phoneError = validatePhoneNumber(profile.phoneNumber);
         if (phoneError) {
             setValidationError(phoneError);
+            setMessage({ text: phoneError, type: 'error' });
             return;
         }
 
         try {
             const response = await updateProfile(token, {
-                name: profile.name,
-                phoneNumber: profile.phoneNumber
+                name: profile.name.trim(),
+                phoneNumber: profile.phoneNumber.trim()
             });
 
             if (response.success) {
-                setMessage({ text: 'Profile updated successfully', type: 'success' });
+                setMessage({ text: 'Profile updated successfully!', type: 'success' });
                 setIsEditing(false);
                 setValidationError('');
             }
         } catch (error) {
             setMessage({
-                text: error.message || 'Error updating profile',
+                text: error.message || 'Error updating profile. Please try again.',
                 type: 'error'
             });
         }
@@ -217,8 +241,13 @@ const Profile = () => {
     };
 
     const handleConfirmDelete = async () => {
-        if (!deleteOtp || deleteOtp.trim().length !== 6) {
-            setDeleteError('Please enter a valid 6-digit OTP');
+        const cleanOtp = (deleteOtp || '').trim();
+        if (!cleanOtp) {
+            setDeleteError('Please enter the 6-digit deletion confirmation OTP sent to your email.');
+            return;
+        }
+        if (!/^\d{6}$/.test(cleanOtp)) {
+            setDeleteError('Deletion OTP must be exactly 6 numeric digits.');
             return;
         }
 

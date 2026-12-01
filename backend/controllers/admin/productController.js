@@ -96,6 +96,10 @@ exports.createProduct = async (req, res) => {
         const newProduct = await product.save();
         res.status(201).json(newProduct);
     } catch (error) {
+        if (error.name === 'ValidationError') {
+            const messages = Object.values(error.errors).map(val => val.message);
+            return res.status(400).json({ message: messages.join('. ') });
+        }
         res.status(400).json({ message: error.message });
     }
 };
@@ -146,6 +150,10 @@ exports.updateProduct = async (req, res) => {
         const updatedProduct = await product.save();
         res.status(200).json(updatedProduct);
     } catch (error) {
+        if (error.name === 'ValidationError') {
+            const messages = Object.values(error.errors).map(val => val.message);
+            return res.status(400).json({ message: messages.join('. ') });
+        }
         res.status(400).json({ message: error.message });
     }
 };

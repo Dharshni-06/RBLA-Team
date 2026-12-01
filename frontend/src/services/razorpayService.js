@@ -15,13 +15,32 @@ const getAuthHeader = () => {
 };
 
 /**
- * Call backend to generate a Razorpay order.
- * @param {Number} amount Total order amount in standard unit (INR)
+ * Call backend to calculate authoritative GST breakdown and order summary.
+ * @param {Object} summaryData { items, shippingAddress, shippingFee, platformFee, discount }
+ */
+export const calculateOrderSummary = async (summaryData) => {
+    try {
+        const response = await axios.post(`${BASE_URL}/calculate-summary`, summaryData, getAuthHeader());
+        return response.data;
+    } catch (error) {
+        throw error.response?.data || { 
+            success: false, 
+            message: 'Failed to calculate order summary' 
+        };
+    }
+};
+
+/**
+ * Call backend to generate a Razorpay order with server-verified amount.
+ * @param {Object|Number} orderPayload Items payload or amount object
  * @param {String} currency Currency code (default 'INR')
  */
-export const createRazorpayOrder = async (amount, currency = 'INR') => {
+export const createRazorpayOrder = async (orderPayload, currency = 'INR') => {
     try {
-        const response = await axios.post(`${BASE_URL}/create-order`, { amount, currency }, getAuthHeader());
+        const payload = typeof orderPayload === 'object' && !orderPayload.amount
+            ? { ...orderPayload, currency }
+            : (typeof orderPayload === 'object' ? orderPayload : { amount: orderPayload, currency });
+        const response = await axios.post(`${BASE_URL}/create-order`, payload, getAuthHeader());
         return response.data;
     } catch (error) {
         throw error.response?.data || { 
