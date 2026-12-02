@@ -106,9 +106,35 @@ const ProductForm = () => {
         setError('');
 
         try {
-            // Validate form data
+            // Granular form validations
+            if (!formData.name || !formData.name.trim()) {
+                throw new Error('Please enter a descriptive product name');
+            }
+            if (!formData.category) {
+                throw new Error('Please select a category for this product');
+            }
+            if (!formData.description || !formData.description.trim()) {
+                throw new Error('Please enter a detailed product description');
+            }
+            const newPrice = parseFloat(formData.new_price);
+            if (isNaN(newPrice) || newPrice <= 0) {
+                throw new Error('Please enter a valid selling price greater than ₹0');
+            }
+            const oldPrice = parseFloat(formData.old_price);
+            if (isNaN(oldPrice) || oldPrice < newPrice) {
+                throw new Error('Original / MRP price must be greater than or equal to the selling price');
+            }
+            const stockQty = parseInt(formData.stock, 10);
+            if (isNaN(stockQty) || stockQty < 0) {
+                throw new Error('Please enter a valid non-negative stock quantity (0 or greater)');
+            }
+            const breadth = parseFloat(formData.size?.breadth);
+            const height = parseFloat(formData.size?.height);
+            if (isNaN(breadth) || breadth <= 0 || isNaN(height) || height <= 0) {
+                throw new Error('Please enter valid product dimensions (breadth and height greater than 0)');
+            }
             if (!formData.image_url) {
-                throw new Error('Please upload a product image');
+                throw new Error('Please upload at least one clear product image before saving');
             }
 
             const productData = {

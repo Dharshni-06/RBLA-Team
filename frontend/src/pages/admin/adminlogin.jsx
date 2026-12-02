@@ -34,14 +34,26 @@ const AdminLogin = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.username || !formData.username.trim()) {
+      setError('Please enter your store admin username (e.g. username@storeName)');
+      return;
+    }
+    if (!formData.password) {
+      setError('Please enter your admin password');
+      return;
+    }
+
     setIsLoading(true);
     setError('');
 
     try {
-      await loginAdmin(formData);
+      await loginAdmin({
+        username: formData.username.trim(),
+        password: formData.password
+      });
       navigate('/admin/dashboard');
     } catch (err) {
-      setError(err.message || 'Login failed. Please try again.');
+      setError(err.message || 'Login failed. Please verify your credentials.');
     } finally {
       setIsLoading(false);
     }

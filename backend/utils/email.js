@@ -651,6 +651,35 @@ const sendSuperAdminOrderCancellationEmail = async (superadminEmail, order, refu
   }
 };
 
+const sendPasswordResetEmail = async (toEmail, otp) => {
+  const mailOptions = {
+    from: `"Unity Threads Support" <${process.env.EMAIL_ADDRESS}>`,
+    to: toEmail,
+    subject: 'Password Reset Code - Unity Threads',
+    text: `Your password reset code is: ${otp}. This code is valid for 10 minutes.`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 25px; border: 1px solid #e0e0e0; border-radius: 8px;">
+        <h2 style="color: #b8001f; text-align: center;">Reset Your Password</h2>
+        <p>Hello,</p>
+        <p>We received a request to reset your password for your Unity Threads account. Use the verification code below to set a new password:</p>
+        <div style="text-align: center; margin: 25px 0;">
+          <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #1a1a1a; background: #f4f4f4; padding: 10px 20px; border-radius: 6px; display: inline-block;">${otp}</span>
+        </div>
+        <p style="font-size: 13px; color: #666;">This code is valid for 10 minutes. If you did not request a password reset, you can safely ignore this email.</p>
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #999; text-align: center;">Unity Threads • Support Team</p>
+      </div>
+    `
+  };
+
+  try {
+    await transporter.sendMail(mailOptions);
+    console.log(`Password reset OTP sent to ${toEmail}`);
+  } catch (error) {
+    console.error('Error sending password reset email:', error);
+  }
+};
+
 module.exports = {
   sendOtpEmail,
   sendOrderConfirmationEmail,
@@ -661,5 +690,7 @@ module.exports = {
   sendReturnApprovalEmail,
   sendAccountDeletionOtpEmail,
   sendAdminOrderCancellationEmail,
-  sendSuperAdminOrderCancellationEmail
+  sendSuperAdminOrderCancellationEmail,
+  sendPasswordResetEmail
 };
+

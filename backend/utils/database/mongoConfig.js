@@ -2,7 +2,8 @@
 const mongoose = require('mongoose');
 const dns = require('dns');
 const chalk = require('chalk');
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 
 // Get MongoDB URI from environment variables
 const MONGO_URI = process.env.MONGO_URI;

@@ -35,20 +35,26 @@ exports.getStoreOrders = async (req, res) => {
         });
         const storeInfo = storeDoc ? { name: storeDoc.name, location: storeDoc.location, owner: storeDoc.owner } : { name: adminStore, location: 'Store Location' };
 
-        // Filter orders that contain products from the admin's store
+        const matchesStore = (item) => {
+            if (!item) return false;
+            const target = adminStore.toLowerCase().trim();
+            if (item.store && item.store.toLowerCase().trim() === target) return true;
+            if (item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase().trim() === target) return true;
+            return false;
+        };
+
+        // Filter orders that contain products from the admin's store or are tagged with this store
         const storeOrders = allOrders.filter(order => {
-            // Check if any product in the order belongs to the admin's store
-            return order.products && order.products.some(item => 
-                item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase() === adminStore.toLowerCase()
-            );
+            const target = adminStore.toLowerCase().trim();
+            if (order.store && order.store.toLowerCase().trim() === target) return true;
+            if (Array.isArray(order.stores) && order.stores.some(s => s && s.toLowerCase().trim() === target)) return true;
+            return order.products && order.products.some(matchesStore);
         });
 
         // Format the response data
         const formattedOrders = storeOrders.map(order => {
             // Filter products to only include those from admin's store
-            const storeProducts = (order.products || []).filter(item => 
-                item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase() === adminStore.toLowerCase()
-            ).map(item => {
+            const storeProducts = (order.products || []).filter(matchesStore).map(item => {
                 const itemObj = item.toObject ? item.toObject() : { ...item };
                 if (itemObj.product) {
                     itemObj.product = {
@@ -143,10 +149,18 @@ exports.getStoreOrder = async (req, res) => {
         });
         const storeInfo = storeDoc ? { name: storeDoc.name, location: storeDoc.location, owner: storeDoc.owner } : { name: adminStore, location: 'Store Location' };
 
-        // Check if order contains any products from admin's store
-        const hasStoreProducts = order.products && order.products.some(item => 
-            item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase() === adminStore.toLowerCase()
-        );
+        const matchesStoreItem = (item) => {
+            if (!item) return false;
+            const target = adminStore.toLowerCase().trim();
+            if (item.store && item.store.toLowerCase().trim() === target) return true;
+            if (item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase().trim() === target) return true;
+            return false;
+        };
+
+        // Check if order contains any products from admin's store or belongs to store
+        const hasStoreProducts = (order.store && order.store.toLowerCase().trim() === adminStore.toLowerCase().trim()) ||
+            (Array.isArray(order.stores) && order.stores.some(s => s && s.toLowerCase().trim() === adminStore.toLowerCase().trim())) ||
+            (order.products && order.products.some(matchesStoreItem));
 
         if (!hasStoreProducts) {
             return res.status(403).json({ 
@@ -156,9 +170,7 @@ exports.getStoreOrder = async (req, res) => {
         }
 
         // Filter products to only include those from admin's store
-        const storeProducts = (order.products || []).filter(item => 
-            item.product && typeof item.product.store === 'string' && item.product.store.toLowerCase() === adminStore.toLowerCase()
-        ).map(item => {
+        const storeProducts = (order.products || []).filter(matchesStoreItem).map(item => {
             const itemObj = item.toObject ? item.toObject() : { ...item };
             if (itemObj.product) {
                 itemObj.product = {

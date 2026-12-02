@@ -79,25 +79,40 @@ exports.createWorker = async (req, res) => {
   try {
     // Validate required fields
     const { name, age, phoneNo, address, role, store, aadharNo } = req.body;
-    if (!name || !age || !phoneNo || !address || !role || !store || !aadharNo) {
-      return res.status(400).json({ message: 'All fields are required' });
+    if (!name || !name.trim()) {
+      return res.status(400).json({ message: 'Worker full name is required' });
     }
-
-    // Validate phone number format (10 digits)
-    if (!/^\d{10}$/.test(phoneNo)) {
-      return res.status(400).json({ message: 'Invalid phone number format' });
+    const numericAge = parseInt(age, 10);
+    if (!numericAge || isNaN(numericAge) || numericAge < 18) {
+      return res.status(400).json({ message: 'Valid worker age is required (must be 18 or older)' });
     }
-
-    // Validate Aadhar number format (12 digits, can have spaces)
+    if (!phoneNo || !phoneNo.trim()) {
+      return res.status(400).json({ message: 'Worker phone number is required' });
+    }
+    if (!/^[6-9]\d{9}$/.test(phoneNo.replace(/[\s-]/g, ''))) {
+      return res.status(400).json({ message: 'Phone number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9' });
+    }
+    if (!address || !address.trim()) {
+      return res.status(400).json({ message: 'Worker residential address is required' });
+    }
+    if (!role || !role.trim()) {
+      return res.status(400).json({ message: 'Worker craft/job role is required' });
+    }
+    if (!store || !store.trim()) {
+      return res.status(400).json({ message: 'Store assignment is required (entrepreneur 1, entrepreneur 2, or entrepreneur 3)' });
+    }
+    if (!aadharNo || !aadharNo.trim()) {
+      return res.status(400).json({ message: 'Aadhar identification number is required' });
+    }
     const aadharNoClean = aadharNo.replace(/\s/g, '');
     if (!/^\d{12}$/.test(aadharNoClean)) {
-      return res.status(400).json({ message: 'Invalid Aadhar number format' });
+      return res.status(400).json({ message: 'Aadhar number must be exactly 12 numeric digits' });
     }
 
     // Check for duplicate phone number
-    const existingWorker = await Worker.findOne({ phoneNo });
+    const existingWorker = await Worker.findOne({ phoneNo: phoneNo.replace(/[\s-]/g, '') });
     if (existingWorker) {
-      return res.status(400).json({ message: 'Phone number already registered' });
+      return res.status(400).json({ message: 'A worker with this phone number is already registered' });
     }
 
     const newWorker = new Worker(req.body);

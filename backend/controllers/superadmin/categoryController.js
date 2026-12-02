@@ -15,15 +15,18 @@ exports.getAllCategories = async (req, res) => {
 // Create new category
 exports.createCategory = async (req, res) => {
     try {
-        const { name } = req.body;
+        const rawName = (req.body.name || '').trim();
+        if (!rawName) {
+            return res.status(400).json({ message: 'Category name is required and cannot be empty.' });
+        }
         
         // Check if category already exists
-        const existingCategory = await Category.findOne({ name: { $regex: new RegExp('^' + name + '$', 'i') } });
+        const existingCategory = await Category.findOne({ name: { $regex: new RegExp('^' + rawName + '$', 'i') } });
         if (existingCategory) {
-            return res.status(400).json({ message: 'Category already exists' });
+            return res.status(400).json({ message: `A category named '${rawName}' already exists.` });
         }
 
-        const category = new Category({ name });
+        const category = new Category({ name: rawName });
         const savedCategory = await category.save();
         res.status(201).json(savedCategory);
     } catch (error) {

@@ -7,6 +7,17 @@ const categorySchema = new mongoose.Schema({
         required: true,
         unique: true,
     },
+    gstRate: {
+        type: Number,
+        default: 5,
+        min: 0,
+        max: 100,
+    },
+    hsnCode: {
+        type: String,
+        default: '5208',
+        trim: true,
+    },
     createdAt: {
         type: Date,
         default: Date.now,

@@ -50,15 +50,31 @@ const addWorker = async (req, res) => {
         console.log('Worker data:', workerData);
 
         // Validate required fields
-        const requiredFields = ['name', 'age', 'phoneNo', 'address', 'role', 'aadharNo'];
-        const missingFields = requiredFields.filter(field => !workerData[field]);
-        
-        if (missingFields.length > 0) {
-            console.log('Missing fields:', missingFields);
-            return res.status(400).json({
-                status: 'error',
-                message: `Missing required fields: ${missingFields.join(', ')}`
-            });
+        if (!workerData.name || !workerData.name.trim()) {
+            return res.status(400).json({ status: 'error', message: 'Worker full name is required' });
+        }
+        const numericAge = parseInt(workerData.age, 10);
+        if (!numericAge || isNaN(numericAge) || numericAge < 18) {
+            return res.status(400).json({ status: 'error', message: 'Valid worker age is required (must be 18 or older)' });
+        }
+        if (!workerData.phoneNo || !workerData.phoneNo.trim()) {
+            return res.status(400).json({ status: 'error', message: 'Worker phone number is required' });
+        }
+        if (!/^[6-9]\d{9}$/.test(workerData.phoneNo.replace(/[\s-]/g, ''))) {
+            return res.status(400).json({ status: 'error', message: 'Phone number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9' });
+        }
+        if (!workerData.address || !workerData.address.trim()) {
+            return res.status(400).json({ status: 'error', message: 'Worker residential address is required' });
+        }
+        if (!workerData.role || !workerData.role.trim()) {
+            return res.status(400).json({ status: 'error', message: 'Worker craft/job role is required' });
+        }
+        if (!workerData.aadharNo || !workerData.aadharNo.trim()) {
+            return res.status(400).json({ status: 'error', message: 'Aadhar identification number is required' });
+        }
+        const aadharClean = workerData.aadharNo.replace(/\s/g, '');
+        if (!/^\d{12}$/.test(aadharClean)) {
+            return res.status(400).json({ status: 'error', message: 'Aadhar number must be exactly 12 numeric digits' });
         }
 
         const worker = new Worker(workerData);

@@ -1,8 +1,78 @@
-import React from 'react';
+import React, { useState } from 'react';
 import './ContactUs.css';
+import { toast } from 'react-toastify';
 import { FaInstagram, FaFacebookF, FaTwitter, FaUser, FaEnvelope, FaPhone, FaComment, FaPen } from "react-icons/fa";
 
 const ContactUs = () => {
+  const [formData, setFormData] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    subject: '',
+    message: ''
+  });
+  const [errors, setErrors] = useState({});
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({ ...prev, [name]: value }));
+    if (errors[name]) {
+      setErrors(prev => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const validateForm = () => {
+    const errs = {};
+    if (!formData.name.trim()) {
+      errs.name = 'Please enter your full name';
+    } else if (formData.name.trim().length < 2) {
+      errs.name = 'Name must be at least 2 characters';
+    }
+
+    if (!formData.email.trim()) {
+      errs.email = 'Please enter your email address';
+    } else if (!/\S+@\S+\.\S+/.test(formData.email.trim())) {
+      errs.email = 'Please enter a valid email address (e.g. name@domain.com)';
+    }
+
+    if (!formData.phone.trim()) {
+      errs.phone = 'Please enter your phone number';
+    } else if (!/^[6-9]\d{9}$/.test(formData.phone.replace(/[\s-]/g, ''))) {
+      errs.phone = 'Please enter a valid 10-digit Indian mobile number';
+    }
+
+    if (!formData.subject.trim()) {
+      errs.subject = 'Please enter the subject of your inquiry';
+    }
+
+    if (!formData.message.trim()) {
+      errs.message = 'Please write your message';
+    } else if (formData.message.trim().length < 10) {
+      errs.message = 'Message must contain at least 10 characters';
+    }
+
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (validateForm()) {
+      toast.success('Thank you! Your message has been received. Our team will get back to you shortly.');
+      setFormData({
+        name: '',
+        email: '',
+        phone: '',
+        subject: '',
+        message: ''
+      });
+      setErrors({});
+    } else {
+      const firstError = Object.values(errors)[0] || 'Please complete all required fields with valid information.';
+      toast.error(firstError);
+    }
+  };
+
   return (
     <> {/* React Fragment to wrap multiple sections */}
       <section className="contact-us">
@@ -50,30 +120,64 @@ const ContactUs = () => {
             <p>
               We're dedicated to providing exceptional customer service and ensuring your shopping experience with Entrepreneur 1 is nothing short of delightful.
             </p>
-            <form className="contact-form">
+            <form className="contact-form" onSubmit={handleSubmit}>
               <div className="form-group">
                 <div className="input-field">
-                  <input type="text" placeholder="Your Name" required />
+                  <input
+                    type="text"
+                    name="name"
+                    placeholder="Your Name *"
+                    value={formData.name}
+                    onChange={handleInputChange}
+                  />
                   <FaUser className="input-icon" />
+                  {errors.name && <span className="field-error-hint">{errors.name}</span>}
                 </div>
                 <div className="input-field">
-                  <input type="email" placeholder="Email" required />
+                  <input
+                    type="email"
+                    name="email"
+                    placeholder="Email Address *"
+                    value={formData.email}
+                    onChange={handleInputChange}
+                  />
                   <FaEnvelope className="input-icon" />
+                  {errors.email && <span className="field-error-hint">{errors.email}</span>}
                 </div>
               </div>
               <div className="form-group">
                 <div className="input-field">
-                  <input type="tel" placeholder="Phone" required />
+                  <input
+                    type="tel"
+                    name="phone"
+                    placeholder="10-digit Phone *"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                  />
                   <FaPhone className="input-icon" />
+                  {errors.phone && <span className="field-error-hint">{errors.phone}</span>}
                 </div>
                 <div className="input-field">
-                  <input type="text" placeholder="Subject" required />
+                  <input
+                    type="text"
+                    name="subject"
+                    placeholder="Subject *"
+                    value={formData.subject}
+                    onChange={handleInputChange}
+                  />
                   <FaComment className="input-icon" />
+                  {errors.subject && <span className="field-error-hint">{errors.subject}</span>}
                 </div>
               </div>
               <div className="input-field textarea-field">
-                <textarea placeholder="Message" required></textarea>
+                <textarea
+                  name="message"
+                  placeholder="Message *"
+                  value={formData.message}
+                  onChange={handleInputChange}
+                ></textarea>
                 <FaPen className="input-icon" />
+                {errors.message && <span className="field-error-hint">{errors.message}</span>}
               </div>
               <button type="submit" className="submit-btn">Send Message</button>
             </form>

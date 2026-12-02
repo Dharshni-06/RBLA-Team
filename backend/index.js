@@ -1,15 +1,13 @@
-// Architect: SP
+const path = require('path');
+const dotenv = require('dotenv');
+dotenv.config({ path: path.join(__dirname, '.env') });
+
 const express = require('express');
 const chalk = require('chalk');
-const dotenv = require('dotenv');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const path = require('path');
 const multer = require('multer');
 const connectDB = require('./utils/database/mongoConfig');
-
-// Load environment variables
-dotenv.config();
 
 // Create Express app
 const app = express();
