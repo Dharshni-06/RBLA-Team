@@ -72,6 +72,9 @@ const userOrderRoutes = require('./routes/user/orderRoutes');
 const userBraintreeRoutes = require('./routes/user/braintreeRoutes');
 const userReviewRoutes = require('./routes/user/reviewRoutes');
 const paymentRoutes = require('./routes/payment');
+const superadminCouponRoutes = require('./routes/superadmin/couponRoutes');
+const adminCouponRoutes = require('./routes/admin/couponRoutes');
+const publicCouponRoutes = require('./routes/couponRoutes');
 
 // AI Customizer routes
 const aiRoutes = require('./routes/aiRoutes');
@@ -102,6 +105,7 @@ app.use('/api/superadmin/users', superadminUserRoutes);
 app.use('/api/superadmin/stores', superadminStoreRoutes);
 app.use('/api/superadmin/customers', customerRoutes);
 app.use('/api/superadmin/admins', adminRoutes);
+app.use('/api/superadmin/coupons', superadminCouponRoutes);
 
 // admin api routes 
 app.use('/api/admin/auth', adminAuthRoutes);
@@ -114,11 +118,13 @@ app.use('/api/admin/reviews', adminReviewRoutes);
 app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/admin/sales', adminSalesRoutes);
 app.use('/api/admin/workers', adminWorkerRoutes);
+app.use('/api/admin/coupons', adminCouponRoutes);
 
 // public api routes 
 app.use('/api/public/products', publicProductRoutes);
 app.use('/api/public/general', publicGeneralRoutes);
 app.use('/api/public', publicRoutes);
+app.use('/api/coupons', publicCouponRoutes);
 
 // user api routes 
 app.use('/api/user/auth', userAuthRoutes);

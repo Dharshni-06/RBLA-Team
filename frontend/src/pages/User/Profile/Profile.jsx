@@ -25,6 +25,15 @@ const ProfileHeader = ({ user, onLogout }) => {
     );
 };
 
+const getAvatarSrc = (picture) => {
+    if (!picture) return 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+    if (picture.startsWith('data:') || picture.startsWith('http://') || picture.startsWith('https://')) {
+        return picture;
+    }
+    const cleanPath = picture.startsWith('/') ? picture : `/${picture}`;
+    return `http://localhost:5000${cleanPath}`;
+};
+
 const Profile = () => {
     const { user, token, logout } = useUser();
     const navigate = useNavigate();
@@ -148,6 +157,51 @@ const Profile = () => {
         navigate('/login');
     };
 
+    const compressImage = (file, maxWidth = 500, maxHeight = 500, quality = 0.85) => {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = (event) => {
+                const img = new Image();
+                img.src = event.target.result;
+                img.onload = () => {
+                    let { width, height } = img;
+                    if (width > maxWidth || height > maxHeight) {
+                        if (width > height) {
+                            height = Math.round((height * maxWidth) / width);
+                            width = maxWidth;
+                        } else {
+                            width = Math.round((width * maxHeight) / height);
+                            height = maxHeight;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    canvas.toBlob(
+                        (blob) => {
+                            if (blob) {
+                                const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".jpg", {
+                                    type: 'image/jpeg',
+                                    lastModified: Date.now()
+                                });
+                                resolve(compressedFile);
+                            } else {
+                                resolve(file);
+                            }
+                        },
+                        'image/jpeg',
+                        quality
+                    );
+                };
+                img.onerror = () => resolve(file);
+            };
+            reader.onerror = () => resolve(file);
+        });
+    };
+
     const handleAvatarChange = async (e) => {
         const file = e.target.files[0];
         if (!file) return;
@@ -157,15 +211,11 @@ const Profile = () => {
             return;
         }
 
-        if (file.size > 5 * 1024 * 1024) {
-            setMessage({ text: 'Image size should be less than 5MB', type: 'error' });
-            return;
-        }
-
         try {
             setUploadingAvatar(true);
             setMessage({ text: '', type: '' });
-            const response = await uploadAvatar(token, file);
+            const compressedFile = await compressImage(file);
+            const response = await uploadAvatar(token, compressedFile);
             if (response.success) {
                 setProfile(prev => ({
                     ...prev,
@@ -275,7 +325,7 @@ const Profile = () => {
                     <div className="profile-avatar-container">
                         <div className="profile-avatar-wrapper">
                             <img 
-                                src={profile.profilePicture ? `http://localhost:5000${profile.profilePicture}` : 'https://cdn-icons-png.flaticon.com/512/149/149071.png'} 
+                                src={getAvatarSrc(profile.profilePicture)} 
                                 alt={profile.name || 'User'} 
                                 className="profile-avatar-image"
                                 onError={(e) => {

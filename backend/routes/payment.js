@@ -8,8 +8,15 @@ const authenticateToken = require('../middleware/user/auth');
 const Payment = require('../models/Payment');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const User = require('../models/user/User');
 const Cart = require('../models/user/Cart');
 const CartItem = require('../models/user/CartItem');
+
+// Coupon Service
+const {
+  validateAndCalculateCoupon,
+  recordCouponUsageAtomic
+} = require('../services/couponService');
 
 // Email Utility
 const { sendOrderConfirmationEmail } = require('../utils/email');
@@ -17,19 +24,60 @@ const { sendOrderConfirmationEmail } = require('../utils/email');
 /**
  * Route 1: Create Razorpay Order (POST /create-order)
  * Secured with authenticateToken
+ * Recalculates authoritative payable amount on server if items/couponCode are provided.
  */
 router.post('/create-order', authenticateToken, async (req, res) => {
   try {
-    const { amount, currency } = req.body;
-    if (amount === undefined || !currency) {
+    const { amount, currency = 'INR', items, couponCode } = req.body;
+
+    let payableAmount = amount;
+
+    // Server-side authoritative price and discount recalculation
+    if (Array.isArray(items) && items.length > 0) {
+      let serverSubtotal = 0;
+      for (const item of items) {
+        const prodId = item.productid || item.productId || item._id;
+        const product = await Product.findById(prodId);
+        if (!product) {
+          return res.status(404).json({
+            success: false,
+            message: `Product with ID ${prodId} not found`
+          });
+        }
+        serverSubtotal += Number(product.new_price) * (Math.max(1, parseInt(item.quantity) || 1));
+      }
+
+      let discount = 0;
+      if (couponCode && typeof couponCode === 'string' && couponCode.trim()) {
+        const couponResult = await validateAndCalculateCoupon({
+          couponCode,
+          cartItems: items,
+          userId: req.user._id
+        });
+
+        if (!couponResult.valid) {
+          return res.status(400).json({
+            success: false,
+            message: couponResult.message
+          });
+        }
+        discount = couponResult.discountAmount;
+      }
+
+      const deliveryFee = 75;
+      const platformFee = 19;
+      payableAmount = Math.max(0, Math.round((serverSubtotal - discount + deliveryFee + platformFee) * 100) / 100);
+    }
+
+    if (payableAmount === undefined || payableAmount === null) {
       return res.status(400).json({ 
         success: false, 
-        message: 'Amount and currency are required' 
+        message: 'Amount or items are required' 
       });
     }
 
     // Multiply amount by 100 to convert to paise (subunit)
-    const amountInSubunit = Math.round(amount * 100);
+    const amountInSubunit = Math.round(payableAmount * 100);
 
     const Razorpay = require('razorpay');
     const razorpayInstance = new Razorpay({
@@ -66,8 +114,11 @@ router.post('/create-order', authenticateToken, async (req, res) => {
       };
     }
     
-    const responseData = Object.assign({}, order, { key: process.env.RAZORPAY_KEY_ID });
-    return res.status(200).json(responseData); // Returns the complete Razorpay order object with the key to the client
+    const responseData = Object.assign({}, order, { 
+      key: process.env.RAZORPAY_KEY_ID,
+      calculatedAmount: payableAmount 
+    });
+    return res.status(200).json(responseData);
   } catch (error) {
     console.error('Razorpay Order Creation Error:', error);
     return res.status(500).json({ 
@@ -157,6 +208,7 @@ router.post('/verify-payment', authenticateToken, async (req, res) => {
 /**
  * Route 3: Finalize Checkout (POST /checkout)
  * Secured with authenticateToken
+ * Re-validates coupon, re-calculates server totals, enforces race-condition safe usage limits.
  */
 router.post('/checkout', authenticateToken, async (req, res) => {
   try {
@@ -165,17 +217,18 @@ router.post('/checkout', authenticateToken, async (req, res) => {
       shippingAddress, 
       billingAddress: reqBillingAddress, 
       paymentMethod, 
-      totalPrice, 
+      totalPrice: clientTotalPrice, 
       userEmail, 
       razorpay_order_id, 
-      razorpay_payment_id 
+      razorpay_payment_id,
+      couponCode
     } = req.body;
 
     // Authoritative recipient email resolution
     const recipientEmail = req.user?.email || (await User.findById(req.user._id))?.email || userEmail;
 
     // Validate all parameters
-    if (!items || !Array.isArray(items) || items.length === 0 || !shippingAddress || !paymentMethod || totalPrice === undefined || !recipientEmail) {
+    if (!items || !Array.isArray(items) || items.length === 0 || !shippingAddress || !paymentMethod || !recipientEmail) {
       return res.status(400).json({ 
         success: false, 
         message: 'All parameters are required to finalize checkout' 
@@ -192,24 +245,64 @@ router.post('/checkout', authenticateToken, async (req, res) => {
     // Default billingAddress to shippingAddress if not explicitly provided
     const billingAddress = reqBillingAddress || shippingAddress;
 
-    // Verify inventory for each product item
+    // Verify inventory and calculate authoritative server subtotal
     const productsToUpdate = [];
+    let serverSubtotal = 0;
+    const validatedItems = [];
+
     for (const item of items) {
-      const product = await Product.findById(item.productid);
+      const prodId = item.productid || item.productId || item._id;
+      const product = await Product.findById(prodId);
       if (!product) {
         return res.status(404).json({ 
           success: false, 
-          message: `Product with ID ${item.productid} not found` 
+          message: `Product with ID ${prodId} not found` 
         });
       }
-      if (product.stock < item.quantity) {
+      const quantity = Math.max(1, parseInt(item.quantity) || 1);
+      if (product.stock < quantity) {
         return res.status(400).json({ 
           success: false, 
-          message: `Stock error: Product '${product.name}' has only ${product.stock} units available, requested ${item.quantity}.` 
+          message: `Stock error: Product '${product.name}' has only ${product.stock} units available, requested ${quantity}.` 
         });
       }
-      productsToUpdate.push({ product, quantity: item.quantity });
+      productsToUpdate.push({ product, quantity });
+      serverSubtotal += Number(product.new_price) * quantity;
+
+      validatedItems.push({
+        productid: product._id,
+        productName: product.name,
+        quantity,
+        price: Number(product.new_price),
+        images: product.image_url ? [product.image_url] : (product.images || [])
+      });
     }
+
+    // Server-side authoritative coupon validation
+    let serverDiscount = 0;
+    let appliedCouponObj = null;
+
+    if (couponCode && typeof couponCode === 'string' && couponCode.trim()) {
+      const couponResult = await validateAndCalculateCoupon({
+        couponCode,
+        cartItems: items,
+        userId: req.user._id
+      });
+
+      if (!couponResult.valid) {
+        return res.status(400).json({
+          success: false,
+          message: couponResult.message
+        });
+      }
+
+      serverDiscount = couponResult.discountAmount;
+      appliedCouponObj = couponResult.coupon;
+    }
+
+    const deliveryFee = 75;
+    const platformFee = 19;
+    const serverTotalPrice = Math.max(0, Math.round((serverSubtotal - serverDiscount + deliveryFee + platformFee) * 100) / 100);
 
     // Reduce product stock in DB and save
     for (const { product, quantity } of productsToUpdate) {
@@ -222,19 +315,38 @@ router.post('/checkout', authenticateToken, async (req, res) => {
       userid: req.user._id,
       user: req.user._id,
       customerEmail: recipientEmail,
-      items,
+      items: validatedItems,
       shippingAddress,
       billingAddress,
       paymentMethod,
       paymentStatus: (paymentMethod && paymentMethod.toUpperCase() === 'COD') ? 'Pending' : 'Paid',
-      totalPrice,
+      subtotal: serverSubtotal,
+      discountAmount: serverDiscount,
+      coupon: appliedCouponObj ? appliedCouponObj._id : undefined,
+      couponCode: appliedCouponObj ? appliedCouponObj.code : undefined,
+      totalPrice: serverTotalPrice,
+      totalAmount: serverTotalPrice,
       orderStatus: 'Pending',
       razorpay_order_id: razorpay_order_id || 'COD'
     });
 
     const savedOrder = await order.save();
 
-    // Clear the user's shopping cart (items: [])
+    // Atomically record coupon usage upon successful order placement
+    if (appliedCouponObj) {
+      try {
+        await recordCouponUsageAtomic({
+          couponId: appliedCouponObj._id,
+          userId: req.user._id,
+          orderId: savedOrder._id,
+          discountAmount: serverDiscount
+        });
+      } catch (usageErr) {
+        console.error('Coupon atomic usage update error:', usageErr);
+      }
+    }
+
+    // Clear the user's shopping cart
     const cart = await Cart.findOne({ userId: req.user._id });
     if (cart) {
       await CartItem.deleteMany({ cartId: cart._id });
@@ -250,7 +362,7 @@ router.post('/checkout', authenticateToken, async (req, res) => {
         userId: req.user._id,
         orderId: savedOrder._id,
         paymentMethod: 'COD',
-        amount: totalPrice,
+        amount: serverTotalPrice,
         paymentStatus: 'Pending',
         transactionId: 'cod_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now(),
         billingAddress
@@ -264,13 +376,16 @@ router.post('/checkout', authenticateToken, async (req, res) => {
       }
     }
 
-    // Send order confirmation email via SMTP (nodemailer) using HTML template
+    // Send order confirmation email via SMTP (nodemailer)
     await sendOrderConfirmationEmail(recipientEmail, savedOrder, paymentRecord || { transactionId: 'COD', paymentStatus: 'Pending' });
 
-    // Return the newly created orderId to the client
+    // Return the newly created orderId and calculated details to the client
     return res.status(200).json({ 
       success: true, 
-      orderId: savedOrder._id 
+      orderId: savedOrder._id,
+      totalPrice: serverTotalPrice,
+      discountAmount: serverDiscount,
+      couponCode: appliedCouponObj ? appliedCouponObj.code : null
     });
   } catch (error) {
     console.error('Finalize Checkout Error:', error);

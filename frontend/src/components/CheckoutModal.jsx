@@ -4,17 +4,34 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../Context/UserContext';
 import { createRazorpayOrder, verifyRazorpayPayment, finalizeCheckout } from '../services/razorpayService';
-import { X, ShieldCheck, Lock, AlertCircle } from 'lucide-react';
+import { validateCoupon } from '../services/couponService';
+import { X, ShieldCheck, Lock, AlertCircle, Tag, CheckCircle, Trash2 } from 'lucide-react';
 import './CheckoutModal.css';
 
-const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
+const CheckoutModal = ({ 
+    cart, 
+    subtotal, 
+    appliedCoupon: initialCoupon = null, 
+    onCouponChange, 
+    handleCheckoutSuccess, 
+    onClose 
+}) => {
     const navigate = useNavigate();
     const { user } = useUser();
     
-    // Recalculate fees to match the exact summary in screenshots
+    // Delivery & platform fees
     const deliveryFee = 75;
     const platformFee = 19;
-    const finalTotal = subtotal + deliveryFee + platformFee;
+
+    // Coupon state inside modal
+    const [appliedCoupon, setAppliedCoupon] = useState(initialCoupon);
+    const [couponCodeInput, setCouponCodeInput] = useState('');
+    const [couponLoading, setCouponLoading] = useState(false);
+    const [couponError, setCouponError] = useState('');
+    const [couponSuccess, setCouponSuccess] = useState('');
+
+    const discountAmount = appliedCoupon ? appliedCoupon.discountAmount : 0;
+    const finalTotal = Math.max(0, subtotal - discountAmount + deliveryFee + platformFee);
 
     // Address state
     const [shippingAddress, setShippingAddress] = useState({
@@ -35,7 +52,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         country: 'India'
     });
 
-    const [billingOption, setBillingOption] = useState('same'); // 'same' or 'different'
+    const [billingOption, setBillingOption] = useState('same');
     const [paymentMethod, setPaymentMethod] = useState('Razorpay');
     const [isTermsAccepted, setIsTermsAccepted] = useState(false);
     
@@ -43,6 +60,13 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
     const [error, setError] = useState('');
     const [processing, setProcessing] = useState(false);
     const [scriptLoaded, setScriptLoaded] = useState(false);
+
+    // Sync with initial coupon if prop changes
+    useEffect(() => {
+        if (initialCoupon !== undefined) {
+            setAppliedCoupon(initialCoupon);
+        }
+    }, [initialCoupon]);
 
     // Pre-fill user data if available
     useEffect(() => {
@@ -77,6 +101,53 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         
         loadScript();
     }, []);
+
+    // Handle Promo Code in Modal
+    const handleApplyCoupon = async (e) => {
+        if (e) e.preventDefault();
+        if (!couponCodeInput.trim()) {
+            setCouponError('Please enter a valid coupon code.');
+            setCouponSuccess('');
+            return;
+        }
+
+        setCouponLoading(true);
+        setCouponError('');
+        setCouponSuccess('');
+
+        try {
+            const res = await validateCoupon(couponCodeInput.trim(), cart);
+            if (res.success && res.data) {
+                const newCoupon = {
+                    code: res.data.coupon.code,
+                    discountAmount: res.data.discountAmount,
+                    discountType: res.data.coupon.discountType,
+                    discountValue: res.data.coupon.discountValue,
+                    eligibleSubtotal: res.data.eligibleSubtotal,
+                    minimumPurchaseAmount: res.data.coupon.minimumPurchaseAmount,
+                    maximumDiscountAmount: res.data.coupon.maximumDiscountAmount
+                };
+                setAppliedCoupon(newCoupon);
+                if (onCouponChange) onCouponChange(newCoupon);
+                setCouponSuccess('✓ Coupon applied successfully');
+                setCouponCodeInput('');
+            } else {
+                setCouponError(res.message || 'Invalid coupon code.');
+            }
+        } catch (err) {
+            setCouponError(err.message || 'Failed to apply coupon.');
+        } finally {
+            setCouponLoading(false);
+        }
+    };
+
+    const handleRemoveCoupon = () => {
+        setAppliedCoupon(null);
+        if (onCouponChange) onCouponChange(null);
+        setCouponCodeInput('');
+        setCouponSuccess('');
+        setCouponError('');
+    };
 
     // Form Validations
     const validateAddress = (addr) => {
@@ -128,24 +199,26 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
         }
 
         setProcessing(true);
-        console.log("DEBUG: Frontend REACT_APP_RAZORPAY_KEY is:", process.env.REACT_APP_RAZORPAY_KEY);
+
+        const cartItemsPayload = cart.map(item => ({
+            productid: item.productId || item._id,
+            productName: item.productDetails?.name || 'Product',
+            quantity: item.quantity,
+            price: item.price,
+            images: item.productDetails?.image ? [item.productDetails.image] : []
+        }));
 
         try {
             // If paymentMethod is COD, skip Razorpay order generation and trigger checkout directly
             if (paymentMethod === 'COD') {
                 const checkoutPayload = {
-                    items: cart.map(item => ({
-                        productid: item.productId || item._id,
-                        productName: item.productDetails?.name || 'Product',
-                        quantity: item.quantity,
-                        price: item.price,
-                        images: item.productDetails?.image ? [item.productDetails.image] : []
-                    })),
+                    items: cartItemsPayload,
                     shippingAddress,
                     billingAddress: finalBilling,
                     paymentMethod: 'COD',
                     totalPrice: finalTotal,
                     userEmail: user?.email || '',
+                    couponCode: appliedCoupon ? appliedCoupon.code : undefined,
                     razorpay_order_id: 'COD',
                     razorpay_payment_id: 'COD'
                 };
@@ -163,9 +236,13 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                 return;
             }
 
-            // Step 1: Call backend to create Razorpay order
-            const rzpOrder = await createRazorpayOrder(finalTotal);
-            console.log("DEBUG: Backend returned Razorpay Order object:", rzpOrder);
+            // Step 1: Call backend to create Razorpay order (authoritative price calculated on server)
+            const rzpOrder = await createRazorpayOrder(
+                finalTotal, 
+                'INR', 
+                cartItemsPayload, 
+                appliedCoupon ? appliedCoupon.code : undefined
+            );
 
             // Step 2: Configure options for the Razorpay widget
             const options = {
@@ -181,7 +258,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                     email: user?.email || ''
                 },
                 theme: {
-                    color: '#0055ff' // Razorpay modal theme color
+                    color: '#0055ff'
                 },
                 handler: async (response) => {
                     try {
@@ -200,18 +277,13 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
 
                         // Step 4: Finalize checkout, save order, clear cart, email receipt
                         const checkoutPayload = {
-                            items: cart.map(item => ({
-                                productid: item.productId || item._id,
-                                productName: item.productDetails?.name || 'Product',
-                                quantity: item.quantity,
-                                price: item.price,
-                                images: item.productDetails?.image ? [item.productDetails.image] : []
-                            })),
+                            items: cartItemsPayload,
                             shippingAddress,
                             billingAddress: finalBilling,
                             paymentMethod,
                             totalPrice: finalTotal,
                             userEmail: user?.email || '',
+                            couponCode: appliedCoupon ? appliedCoupon.code : undefined,
                             razorpay_order_id: response.razorpay_order_id || rzpOrder.id,
                             razorpay_payment_id: response.razorpay_payment_id
                         };
@@ -222,7 +294,6 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                             setProcessing(false);
                             handleCheckoutSuccess();
                             onClose();
-                            // Redirect to /order/:orderId
                             navigate(`/order/${checkoutResponse.orderId}`);
                         } else {
                             throw new Error(checkoutResponse.message || 'Checkout finalization failed.');
@@ -285,11 +356,72 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                                 ))}
                             </div>
                         </div>
+
+                        {/* Promo Code section inside checkout modal */}
+                        <div className="modal-promo-code-box">
+                            {!appliedCoupon ? (
+                                <div className="modal-promo-form">
+                                    <div className="modal-promo-input-wrap">
+                                        <Tag size={14} className="modal-promo-icon" />
+                                        <input
+                                            type="text"
+                                            placeholder="Have a promo code?"
+                                            value={couponCodeInput}
+                                            onChange={e => {
+                                                setCouponCodeInput(e.target.value.toUpperCase());
+                                                setCouponError('');
+                                            }}
+                                            disabled={couponLoading}
+                                        />
+                                    </div>
+                                    <button 
+                                        type="button" 
+                                        onClick={handleApplyCoupon}
+                                        disabled={couponLoading || !couponCodeInput.trim()}
+                                        className="modal-promo-apply-btn"
+                                    >
+                                        {couponLoading ? '...' : 'Apply'}
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="modal-promo-applied-badge">
+                                    <div className="modal-applied-left">
+                                        <CheckCircle size={16} color="#16a34a" />
+                                        <span>
+                                            <strong>{appliedCoupon.code}</strong> (
+                                            {appliedCoupon.discountType === 'percentage' 
+                                                ? `${appliedCoupon.discountValue}% OFF` 
+                                                : `₹${appliedCoupon.discountValue} OFF`} - saved ₹{discountAmount.toFixed(2)})
+                                        </span>
+                                    </div>
+                                    <button 
+                                        type="button" 
+                                        onClick={handleRemoveCoupon} 
+                                        className="modal-promo-remove-btn"
+                                        title="Remove Coupon"
+                                    >
+                                        <Trash2 size={14} /> Remove
+                                    </button>
+                                </div>
+                            )}
+
+                            {couponSuccess && <div className="modal-promo-msg success">{couponSuccess}</div>}
+                            {couponError && <div className="modal-promo-msg error">{couponError}</div>}
+                        </div>
+
                         <div className="checkout-summary-breakdown">
                             <div className="summary-breakdown-row">
                                 <span>Subtotal:</span>
                                 <span>₹{subtotal.toFixed(2)}</span>
                             </div>
+
+                            {appliedCoupon && (
+                                <div className="summary-breakdown-row discount-row" style={{ color: '#16a34a', fontWeight: '600' }}>
+                                    <span>Coupon Discount ({appliedCoupon.code}):</span>
+                                    <span>-₹{discountAmount.toFixed(2)}</span>
+                                </div>
+                            )}
+
                             <div className="summary-breakdown-row">
                                 <span>Delivery Fee:</span>
                                 <span>{deliveryFee > 0 ? `₹${deliveryFee.toFixed(2)}` : 'FREE'}</span>
@@ -379,8 +511,7 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                     {/* Billing Information Section */}
                     <div className="checkout-section-box">
                         <h3>Billing Information</h3>
-                        
-                        <div className="checkout-radio-group">
+                        <div className="billing-radio-group">
                             <label className="checkout-radio-container">
                                 <input
                                     type="radio"
@@ -390,8 +521,9 @@ const CheckoutModal = ({ cart, subtotal, handleCheckoutSuccess, onClose }) => {
                                     onChange={() => setBillingOption('same')}
                                 />
                                 <span className="radio-custom"></span>
-                                Use Shipping Address as Billing Address
+                                Same as Shipping Address
                             </label>
+
                             <label className="checkout-radio-container">
                                 <input
                                     type="radio"

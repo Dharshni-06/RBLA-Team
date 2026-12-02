@@ -134,7 +134,7 @@ const ReviewList = ({ productId, initialReviews = [] }) => {
                                 <div className="review-footer">
                                     <div className="review-meta">
                                         <span className="reviewer-name">
-                                            By {review.user.name}
+                                            By {review.user?.name || review.userName || 'Anonymous'}
                                         </span>
                                         {review.verifiedPurchase && (
                                             <span className="verified-badge">

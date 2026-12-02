@@ -19,9 +19,16 @@ const getAuthHeader = () => {
  * @param {Number} amount Total order amount in standard unit (INR)
  * @param {String} currency Currency code (default 'INR')
  */
-export const createRazorpayOrder = async (amount, currency = 'INR') => {
+export const createRazorpayOrder = async (amount, currency = 'INR', items = null, couponCode = null) => {
     try {
-        const response = await axios.post(`${BASE_URL}/create-order`, { amount, currency }, getAuthHeader());
+        const payload = { amount, currency };
+        if (items && Array.isArray(items)) {
+            payload.items = items;
+        }
+        if (couponCode) {
+            payload.couponCode = couponCode;
+        }
+        const response = await axios.post(`${BASE_URL}/create-order`, payload, getAuthHeader());
         return response.data;
     } catch (error) {
         throw error.response?.data || { 

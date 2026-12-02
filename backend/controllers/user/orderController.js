@@ -46,8 +46,31 @@ const createOrder = async (req, res) => {
         // Generate a unique order number
         const orderNumber = 'ORD' + Date.now().toString().slice(-8);
 
-        const { getOrderCustomerEmail } = require('../../utils/orderHelper');
-        const customerEmail = req.user?.email || (await User.findById(req.user._id))?.email;
+        // Coupon validation and discount calculation
+        const { validateAndCalculateCoupon, recordCouponUsageAtomic } = require('../../services/couponService');
+        let discountAmount = 0;
+        let appliedCouponObj = null;
+
+        if (req.body.couponCode && typeof req.body.couponCode === 'string' && req.body.couponCode.trim()) {
+            const couponResult = await validateAndCalculateCoupon({
+                couponCode: req.body.couponCode,
+                cartItems: products.map(p => ({ productId: p.product, quantity: p.quantity })),
+                userId: req.user._id
+            });
+
+            if (!couponResult.valid) {
+                return res.status(400).json({
+                    success: false,
+                    message: couponResult.message
+                });
+            }
+
+            discountAmount = couponResult.discountAmount;
+            appliedCouponObj = couponResult.coupon;
+        }
+
+        const subtotal = totalAmount;
+        const finalPayable = Math.max(0, totalAmount - discountAmount);
 
         const order = new Order({
             orderNumber,
@@ -55,7 +78,12 @@ const createOrder = async (req, res) => {
             userid: req.user._id,
             customerEmail: customerEmail,
             products: orderProducts,
-            totalAmount,
+            subtotal: subtotal,
+            discountAmount: discountAmount,
+            coupon: appliedCouponObj ? appliedCouponObj._id : undefined,
+            couponCode: appliedCouponObj ? appliedCouponObj.code : undefined,
+            totalAmount: finalPayable,
+            totalPrice: finalPayable,
             shippingAddress,
             orderStatus: 'Processing',
             paymentStatus: paymentStatus || 'Unpaid',
@@ -64,6 +92,19 @@ const createOrder = async (req, res) => {
 
         // Save the order first
         await order.save();
+
+        if (appliedCouponObj) {
+            try {
+                await recordCouponUsageAtomic({
+                    couponId: appliedCouponObj._id,
+                    userId: req.user._id,
+                    orderId: order._id,
+                    discountAmount
+                });
+            } catch (usageErr) {
+                console.error('Coupon atomic usage update error in createOrder:', usageErr);
+            }
+        }
 
         // If Cash on Delivery, create a payment record in the ledger
         if (paymentStatus === 'COD') {

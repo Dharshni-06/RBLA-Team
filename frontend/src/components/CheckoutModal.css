@@ -457,3 +457,119 @@
     margin-bottom: 16px;
     animation: shake 0.3s linear;
 }
+
+/* Modal Promo Code Styling */
+.modal-promo-code-box {
+    margin: 14px 0 10px 0;
+    padding: 12px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+}
+
+.modal-promo-form {
+    display: flex;
+    gap: 8px;
+}
+
+.modal-promo-input-wrap {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.modal-promo-icon {
+    position: absolute;
+    left: 10px;
+    color: #64748b;
+}
+
+.modal-promo-input-wrap input {
+    width: 100%;
+    padding: 7px 10px 7px 32px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.modal-promo-input-wrap input:focus {
+    border-color: #0055ff;
+}
+
+.modal-promo-apply-btn {
+    padding: 7px 14px;
+    background: #0055ff;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.modal-promo-apply-btn:hover:not(:disabled) {
+    background: #0044cc;
+}
+
+.modal-promo-apply-btn:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+}
+
+.modal-promo-applied-badge {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+
+.modal-applied-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    color: #166534;
+}
+
+.modal-promo-remove-btn {
+    background: none;
+    border: none;
+    color: #dc2626;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.modal-promo-remove-btn:hover {
+    background: #fee2e2;
+}
+
+.modal-promo-msg {
+    margin-top: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.modal-promo-msg.success {
+    color: #16a34a;
+}
+
+.modal-promo-msg.error {
+    color: #dc2626;
+}
+

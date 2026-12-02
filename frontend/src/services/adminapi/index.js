@@ -17,4 +17,13 @@ export {
     deleteCategory
 } from './categoryAPI';
 
-// Unit-related exports removed as unit field is replaced by store
+export {
+    getAllCoupons,
+    getCoupon,
+    createCoupon,
+    updateCoupon,
+    toggleCouponStatus,
+    deleteCoupon,
+    getCouponUsage
+} from './couponAPI';
+

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import "./admindashboard.css";
 import { Line, Pie } from "react-chartjs-2";
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend } from "chart.js";
-import { FaTachometerAlt, FaShoppingCart, FaBox, FaUsers, FaMoneyBillWave, FaChartLine, FaStar, FaUserFriends, FaSignOutAlt, FaHome, FaUndo, FaExclamationTriangle, FaBell } from "react-icons/fa";
+import { FaTachometerAlt, FaShoppingCart, FaBox, FaUsers, FaMoneyBillWave, FaChartLine, FaStar, FaUserFriends, FaSignOutAlt, FaHome, FaUndo, FaExclamationTriangle, FaBell, FaTag } from "react-icons/fa";
 import { logoutAdmin, isAdminLoggedIn, getCurrentAdmin } from "../../services/adminAuthService";
 import { getSalesOverview, getSalesReport } from "../../services/admin/salesService";
 import { getLowStockProducts, getReviewsAnalysis } from "../../services/admin/salesReportAPI";
@@ -18,6 +18,7 @@ import Sales from './sales/Sales';
 import Reviews from './reviews/Reviews';
 import Workers from './workers/Workers';
 import Returns from './returns/Returns';
+import Coupons from './coupons/Coupons';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend);
 
@@ -633,6 +634,7 @@ const AdminDashboard = () => {
             <li><button className={selectedSection === 'sales' ? 'active' : ''} onClick={() => setSelectedSection('sales')}><FaChartLine /> <span>Sales</span></button></li>
             <li><button className={selectedSection === 'reviews' ? 'active' : ''} onClick={() => setSelectedSection('reviews')}><FaStar /> <span>Reviews</span></button></li>
             <li><button className={selectedSection === 'workers' ? 'active' : ''} onClick={() => setSelectedSection('workers')}><FaUserFriends /> <span>Workers</span></button></li>
+            <li><button className={selectedSection === 'coupons' ? 'active' : ''} onClick={() => setSelectedSection('coupons')}><FaTag /> <span>Coupons</span></button></li>
             <li>
               <button className={selectedSection === 'notifications' ? 'active' : ''} onClick={() => setSelectedSection('notifications')} style={{ position: 'relative' }}>
                 <FaBell style={{ marginRight: sidebarOpen ? '15px' : '0' }} /> <span>Notifications</span>
@@ -676,6 +678,8 @@ const AdminDashboard = () => {
             <Reviews />
           ) : selectedSection === 'workers' ? (
             <Workers />
+          ) : selectedSection === 'coupons' ? (
+            <Coupons />
           ) : selectedSection === 'notifications' ? (
             <NotificationsSection notifications={notifications} clearNotifications={clearNotifications} />
           ) : null}

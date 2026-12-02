@@ -119,6 +119,22 @@ const orderSchema = new mongoose.Schema({
   },
   deliveryDate: { 
     type: Date 
+  },
+  coupon: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Coupon'
+  },
+  couponCode: {
+    type: String,
+    trim: true,
+    uppercase: true
+  },
+  discountAmount: {
+    type: Number,
+    default: 0
+  },
+  subtotal: {
+    type: Number
   }
 }, {
   timestamps: true

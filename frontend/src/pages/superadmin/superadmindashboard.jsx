@@ -1,6 +1,6 @@
 import React, { useState, lazy, Suspense, useEffect, useRef } from 'react';
 import { LineChart, Line, AreaChart, Area, PieChart, Pie, BarChart, Bar, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Legend, Cell } from 'recharts';
-import { FaTachometerAlt, FaUndo, FaUsers, FaBox, FaUserShield, FaShoppingCart, FaCreditCard, FaComments, FaChartLine, FaSignOutAlt, FaUserFriends, FaHome, FaUserTie, FaBoxes, FaStar, FaChartBar, FaStore, FaBell } from "react-icons/fa";
+import { FaTachometerAlt, FaUndo, FaUsers, FaBox, FaUserShield, FaShoppingCart, FaCreditCard, FaComments, FaChartLine, FaSignOutAlt, FaUserFriends, FaHome, FaUserTie, FaBoxes, FaStar, FaChartBar, FaStore, FaBell, FaTag } from "react-icons/fa";
 import axios from 'axios';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
@@ -20,6 +20,7 @@ const Users = lazy(() => import('./users'));
 const Analytics = lazy(() => import('./analytics/Analytics'));
 const Stores = lazy(() => import('./stores/Stores'));
 const Returns = lazy(() => import('./returns/Returns'));
+const SuperAdminCoupons = lazy(() => import('./coupons/Coupons'));
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
@@ -558,14 +559,14 @@ const DashboardHome = () => {
                 </tr>
               </thead>
               <tbody>
-                {dashboardData.recentOrders.map(order => (
-                  <tr key={order._id}>
-                    <td>{order.orderNumber}</td>
-                    <td>{order.user.name}</td>
-                    <td>₹{order.totalAmount.toLocaleString()}</td>
+                {dashboardData.recentOrders?.map(order => (
+                  <tr key={order._id || order.orderNumber}>
+                    <td>{order.orderNumber || order._id || 'N/A'}</td>
+                    <td>{order.user?.name || order.customerName || order.user?.email || 'Guest User'}</td>
+                    <td>₹{Number(order.totalAmount || 0).toLocaleString()}</td>
                     <td>
-                      <span className={`status-badge ${order.orderStatus.toLowerCase()}`}>
-                        {order.orderStatus}
+                      <span className={`status-badge ${(order.orderStatus || 'pending').toLowerCase()}`}>
+                        {order.orderStatus || 'Pending'}
                       </span>
                     </td>
                   </tr>
@@ -750,7 +751,8 @@ const SuperAdminDashboard = () => {
       salesReport: 'Sales Report opened',
       analytics: 'Analytics opened',
       stores: 'Stores Management opened',
-      returns: 'Returns Management opened'
+      returns: 'Returns Management opened',
+      coupons: 'Coupons Management opened'
     };
     
     if (notificationMessages[component]) {
@@ -794,6 +796,8 @@ const SuperAdminDashboard = () => {
         return () => <FaStore className="toast-custom-icon" />;
       case 'returns':
         return () => <FaUndo className="toast-custom-icon" />;
+      case 'coupons':
+        return () => <FaTag className="toast-custom-icon" />;
       default:
         return () => <FaHome className="toast-custom-icon" />;
     }
@@ -841,6 +845,8 @@ const SuperAdminDashboard = () => {
         return <Stores {...componentProps} />;
       case 'returns':
         return <Returns {...componentProps} />;
+      case 'coupons':
+        return <SuperAdminCoupons {...componentProps} />;
       default:
         return <DashboardHome />;
     }
@@ -945,6 +951,12 @@ const SuperAdminDashboard = () => {
               onClick={() => handleComponentChange('returns')}
             >
               <FaUndo /> Returns
+            </button>
+            <button 
+              className={activeComponent === 'coupons' ? 'active' : ''} 
+              onClick={() => handleComponentChange('coupons')}
+            >
+              <FaTag /> Coupons
             </button>
             <button className="home-button" onClick={() => navigate('/')}>
               <FaStore /> Store Home
